@@ -26,6 +26,9 @@ namespace OmenSuperHub {
         }
 
         private LightBlock _kb, _lb;
+        private KeyboardPreview _preview;
+        private Timer _previewTimer;
+        private int _previewEffect;
         private Card _perKeyCard;
         private Label _perKeyStaticLabel, _perKeyAnimLabel, _perKeyBrightLabel, _perKeyHint;
         private readonly ModernButton[] _perKeyColorBtns = new ModernButton[7];
@@ -62,6 +65,16 @@ namespace OmenSuperHub {
 
         public override void Build() {
           bool any = false;
+          if (kbType >= 0 || supportLightbar) {
+            _preview = new KeyboardPreview { BackColor = Theme.Bg };
+            Content.Controls.Add(_preview);
+            _previewTimer = new Timer { Interval = 40 };
+            _previewTimer.Tick += (s, e) => {
+              if (!Visible) { _previewTimer.Stop(); return; }
+              SyncPreview();
+              _preview.Invalidate();
+            };
+          }
           if (kbType >= 0) {
             _kb = BuildBlock(true);
             Content.Controls.Add(_kb.Card);
@@ -166,7 +179,6 @@ namespace OmenSuperHub {
 
           // 动画
           if (supportAni) {
-            b.LblAnim = AddLabel(b.Card, Strings.LightingAnimation, 12f, Theme.TextDim, "lblAnim", 18, 186, 92, 36);
             b.LblEffect = AddLabel(b.Card, Strings.LightingEffect, 12f, Theme.TextDim, "lblEffect", 18, 186, 92, 36);
             b.EffectSeg = new SegmentedControl { BackColor = Theme.Card };
             b.EffectSeg.SelectedIndexChanged += (s, e) => {
@@ -177,6 +189,7 @@ namespace OmenSuperHub {
               int[] ids = dojo ? AnimEffectIds : AnimEffectIdsBasic;
               if (idx >= ids.Length) return;
               currentAnimEffect = (byte)ids[idx];
+              _previewEffect = ids[idx];
               ApplyAnim(b);
             };
             b.Card.Controls.Add(b.EffectSeg);
@@ -316,6 +329,8 @@ namespace OmenSuperHub {
             SetZoneStaticColor(b.Device, list, (byte)(b.IsKeyboard ? _kbBrightness : _lbBrightness), GetIface(b));
           } catch (Exception ex) { Logger.Error("Lighting color: " + ex.Message); }
           UpdateSwatches(b);
+          _previewEffect = 0;
+          SyncPreview();
           AfterGuiChange();
         }
 
@@ -437,6 +452,10 @@ namespace OmenSuperHub {
           int contentW = Math.Max(420, w - PadX * 2);
           int gap = 14;
           int y = 8;
+          if (_preview != null) {
+            _preview.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(272));
+            y += 272 + gap;
+          }
           if (_kb != null) {
             int h = BlockHeight(_kb);
             _kb.Card.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(h));
@@ -539,6 +558,23 @@ namespace OmenSuperHub {
             LoadLightStateAsync();
           }
           SyncFromState();
+          if (_previewTimer != null && !_previewTimer.Enabled) _previewTimer.Start();
+        }
+
+        private void SyncPreview() {
+          if (_preview == null) return;
+          LightBlock b = _kb ?? _lb;
+          _preview.ShowKeyboard = kbType >= 0;
+          _preview.ShowLightBar = supportLightbar;
+          _preview.UseFourZones = _kb == null || _kb.SwatchCount == 4;
+          if (b != null) {
+            _preview.ZoneColors = b.Colors;
+            _preview.Brightness = b.IsKeyboard ? _kbBrightness : _lbBrightness;
+          }
+          _preview.Effect = supportAni ? _previewEffect : 0;
+          _preview.Speed = currentAnimSpeed;
+          _preview.Direction = currentAnimDirection;
+          _preview.ThemeId = currentAnimTheme;
         }
 
         private void LoadLightStateAsync() {
@@ -561,6 +597,7 @@ namespace OmenSuperHub {
                     for (int i = 0; i < 4; i++) _lb.Colors[i] = Color.FromArgb(cols[i].R, cols[i].G, cols[i].B);
                   }
                 }
+                _previewEffect = anim >= 2 ? anim : 0;
                 SyncFromState();
               }));
             } catch { }
@@ -585,6 +622,7 @@ namespace OmenSuperHub {
           } finally {
             _syncing = false;
           }
+          SyncPreview();
         }
 
         private void SyncBlock(LightBlock b) {

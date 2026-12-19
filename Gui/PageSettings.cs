@@ -16,10 +16,10 @@ namespace OmenSuperHub {
         private readonly ToggleSwitch[] _metricToggles = new ToggleSwitch[6];
         private ToggleSwitch _overlayShowToggle;
         private ModernSlider _overlaySizeSlider;
-        private readonly ToggleSwitch[] _candidateToggles = new ToggleSwitch[6];
+        private ToggleSwitch[] _candidateToggles;
         private Label _omenAppLabel, _omenShortcutLabel, _omenHint;
         private ModernButton _omenPickApp, _omenClearApp, _omenPickShortcut, _omenClearShortcut;
-        private readonly string[] _candidateKeys = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetCustom1", "PresetCustom2", "PresetCustom3" };
+        private string[] _candidateKeys;
         private string[] _screenDevices = new string[0];
         private bool _syncing;
 
@@ -226,7 +226,9 @@ namespace OmenSuperHub {
           _omenKeyCard.Controls.Add(_omenActionSeg);
 
           AddCardLabel(_omenKeyCard, Strings.SettingsOmenKeyCandidates, 12f, Theme.TextDim, "lblOkCand");
-          for (int i = 0; i < 6; i++) {
+          _candidateKeys = PresetOrder;
+          _candidateToggles = new ToggleSwitch[_candidateKeys.Length];
+          for (int i = 0; i < _candidateKeys.Length; i++) {
             string key = _candidateKeys[i];
             var t = new ToggleSwitch { BackColor = Theme.Card };
             t.CheckedChanged += (s, e) => {
@@ -282,9 +284,11 @@ namespace OmenSuperHub {
           LayoutOverlay(contentW);
           y += 232 + gap;
 
-          _omenKeyCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(326));
+          int omenRows = (_candidateToggles.Length + 2) / 3;
+          int omenH = 136 + omenRows * 34 + 4 + 122;
+          _omenKeyCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(omenH));
           LayoutOmenKey(contentW);
-          y += 326 + gap;
+          y += omenH + gap;
 
           SetContentHeight(y + 16);
         }
@@ -343,11 +347,11 @@ namespace OmenSuperHub {
           _omenKeyCard.Controls["lblOkCand"].SetBounds(Theme.S(18), Theme.S(110), Theme.S(w - 36), Theme.S(20));
           int gap = 10;
           int colW = (w - 36 - gap * 2) / 3;
-          for (int i = 0; i < 6; i++) {
+          for (int i = 0; i < _candidateToggles.Length; i++) {
             int col = i % 3, row = i / 3;
             _candidateToggles[i].SetBounds(Theme.S(18 + col * (colW + gap)), Theme.S(136 + row * 34), Theme.S(colW - 6), Theme.S(28));
           }
-          int y = 208;
+          int y = 136 + ((_candidateToggles.Length + 2) / 3) * 34 + 4;
           _omenAppLabel.SetBounds(Theme.S(18), Theme.S(y), Theme.S(w - 320), Theme.S(32));
           _omenPickApp.SetBounds(Theme.S(w - 296), Theme.S(y), Theme.S(130), Theme.S(32));
           _omenClearApp.SetBounds(Theme.S(w - 158), Theme.S(y), Theme.S(140), Theme.S(32));
@@ -419,7 +423,7 @@ namespace OmenSuperHub {
 
             var candidates = GetOmenKeyPresetCandidateKeys();
             var available = GetAvailablePresetKeys();
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < _candidateKeys.Length; i++) {
               string key = _candidateKeys[i];
               bool avail = available.Contains(key);
               _candidateToggles[i].Visible = avail;

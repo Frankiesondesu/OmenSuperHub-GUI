@@ -202,16 +202,16 @@ namespace OmenSuperHub {
         presetsMenu.DropDownItems.Add(new ToolStripSeparator());
       }
 
-      var custom1Item = CreateMenuItem(presetCustom1Name, "presetsGroup", (s, e) => applyPresetLogic("PresetCustom1"), currentPreset == "PresetCustom1");
-      custom1Item.Name = "PresetCustom1";
-      var custom2Item = CreateMenuItem(presetCustom2Name, "presetsGroup", (s, e) => applyPresetLogic("PresetCustom2"), currentPreset == "PresetCustom2");
-      custom2Item.Name = "PresetCustom2";
-      var custom3Item = CreateMenuItem(presetCustom3Name, "presetsGroup", (s, e) => applyPresetLogic("PresetCustom3"), currentPreset == "PresetCustom3");
-      custom3Item.Name = "PresetCustom3";
+      var customPresetItems = new List<ToolStripMenuItem>();
+      for (int ci = 1; ci <= 6; ci++) {
+        string customKey = "PresetCustom" + ci;
+        var customItem = CreateMenuItem(GetCustomPresetName(customKey), "presetsGroup", (s, e) => applyPresetLogic(customKey), currentPreset == customKey);
+        customItem.Name = customKey;
+        attachRename(customItem, customKey);
+        customPresetItems.Add(customItem);
+      }
       presetsMenu.DropDownOpening += (s, e) => {
-        custom1Item.Text = presetCustom1Name;
-        custom2Item.Text = presetCustom2Name;
-        custom3Item.Text = presetCustom3Name;
+        foreach (var item in customPresetItems) item.Text = GetCustomPresetName(item.Name);
       };
 
       void attachRename(ToolStripMenuItem item, string presetKey) {
@@ -234,11 +234,14 @@ namespace OmenSuperHub {
 
           if (renameForm.ShowDialog() == DialogResult.OK) {
             string result = inputBox.Text;
-            if (!string.IsNullOrWhiteSpace(result) && result != presetCustom1Name && result != presetCustom2Name && result != presetCustom3Name) {
+            bool duplicate = false;
+            for (int ci = 1; ci <= 6; ci++) {
+              if (GetCustomPresetName("PresetCustom" + ci) == result) { duplicate = true; break; }
+            }
+            if (!string.IsNullOrWhiteSpace(result) && !duplicate) {
               item.Text = result;
-              if (presetKey == "PresetCustom1") { presetCustom1Name = result; SaveConfig("PresetCustom1Name"); }
-              if (presetKey == "PresetCustom2") { presetCustom2Name = result; SaveConfig("PresetCustom2Name"); }
-              if (presetKey == "PresetCustom3") { presetCustom3Name = result; SaveConfig("PresetCustom3Name"); }
+              SetCustomPresetName(presetKey, result);
+              SaveConfig(presetKey + "Name");
               if (currentPreset == presetKey) {
                 UpdateTrayIconText();
               }
@@ -250,13 +253,7 @@ namespace OmenSuperHub {
         item.DropDownItems.Add(renameItem);
       }
 
-      attachRename(custom1Item, "PresetCustom1");
-      attachRename(custom2Item, "PresetCustom2");
-      attachRename(custom3Item, "PresetCustom3");
-
-      presetsMenu.DropDownItems.Add(custom1Item);
-      presetsMenu.DropDownItems.Add(custom2Item);
-      presetsMenu.DropDownItems.Add(custom3Item);
+      foreach (var item in customPresetItems) presetsMenu.DropDownItems.Add(item);
 
       menu.Items.Add(presetsMenu);
 

@@ -311,6 +311,7 @@
     <Compile Include="Gui\PagePresets.cs" />
     <Compile Include="Gui\PageFans.cs" />
     <Compile Include="Gui\PagePerformance.cs" />
+    <Compile Include="Gui\KeyboardPreview.cs" />
     <Compile Include="Gui\PageLighting.cs" />
     <Compile Include="Gui\PageSettings.cs" />
     <Compile Include="Gui\PageAbout.cs" />

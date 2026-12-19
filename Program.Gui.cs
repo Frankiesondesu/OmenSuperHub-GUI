@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
+using OmenSuperHub.Gui;
 using static OmenSuperHub.OmenHardware;
 using static OmenSuperHub.GpuAppManager;
 
@@ -46,6 +48,39 @@ namespace OmenSuperHub {
       return 0;
     }
 
+    private static string DescribeControl(Control c) {
+      string text = c.Text;
+      if (!string.IsNullOrEmpty(text) && text.Length > 18) text = text.Substring(0, 18) + "...";
+      text = text.Replace("\r", " ").Replace("\n", " ");
+      return c.GetType().Name + "[" + c.Name + "]" + (string.IsNullOrEmpty(text) ? "" : " '" + text + "'");
+    }
+
+    /// <summary>检查同一容器内可见子控件是否重叠、Card 内控件是否越界。</summary>
+    internal static void CheckGuiOverlaps(Control root, List<string> report) {
+      foreach (Control c in root.Controls) {
+        if (c.Visible) CheckGuiOverlaps(c, report);
+      }
+      var kids = new List<Control>();
+      foreach (Control c in root.Controls) {
+        if (c.Visible) kids.Add(c);
+      }
+      for (int i = 0; i < kids.Count; i++) {
+        for (int j = i + 1; j < kids.Count; j++) {
+          if (kids[i].Bounds.IntersectsWith(kids[j].Bounds)) {
+            report.Add("OVERLAP @ " + DescribeControl(root) + " : " + DescribeControl(kids[i]) + " " + kids[i].Bounds + " <-> " + DescribeControl(kids[j]) + " " + kids[j].Bounds);
+          }
+        }
+      }
+      if (root is Card) {
+        Rectangle pr = new Rectangle(0, 0, root.ClientSize.Width, root.ClientSize.Height);
+        foreach (Control k in kids) {
+          if (!pr.Contains(k.Bounds)) {
+            report.Add("OUTSIDE " + DescribeControl(root) + " : " + DescribeControl(k) + " " + k.Bounds + " parent=" + root.ClientSize);
+          }
+        }
+      }
+    }
+
     /// <summary>离屏自检：窗口放到屏幕外，逐页渲染到 PNG，不占用屏幕。</summary>
     internal static void RunGuiSelfTest() {
       try {
@@ -77,6 +112,15 @@ namespace OmenSuperHub {
             }
           }
           Logger.Info("selftest page " + p + " " + mainForm.DebugPageState());
+          var overlaps = new List<string>();
+          CheckGuiOverlaps(mainForm, overlaps);
+          if (overlaps.Count > 0) {
+            Logger.Info("selftest page " + p + " overlaps=" + overlaps.Count);
+            File.AppendAllLines(Path.Combine(dir, "overlap_report.txt"), overlaps.Select(o => "page" + p + " " + o));
+          } else {
+            Logger.Info("selftest page " + p + " overlaps=0");
+          }
+          File.WriteAllText(Path.Combine(dir, "state_page" + p + ".txt"), mainForm.DebugPageState());
         }
         mainForm.Close();
         mainForm = null;
@@ -127,10 +171,32 @@ namespace OmenSuperHub {
       AfterGuiChange();
     }
 
+    internal static string GetCustomPresetName(string presetKey) {
+      switch (presetKey) {
+        case "PresetCustom1": return presetCustom1Name;
+        case "PresetCustom2": return presetCustom2Name;
+        case "PresetCustom3": return presetCustom3Name;
+        case "PresetCustom4": return presetCustom4Name;
+        case "PresetCustom5": return presetCustom5Name;
+        case "PresetCustom6": return presetCustom6Name;
+        default: return presetKey;
+      }
+    }
+
+    internal static void SetCustomPresetName(string presetKey, string name) {
+      switch (presetKey) {
+        case "PresetCustom1": presetCustom1Name = name; break;
+        case "PresetCustom2": presetCustom2Name = name; break;
+        case "PresetCustom3": presetCustom3Name = name; break;
+        case "PresetCustom4": presetCustom4Name = name; break;
+        case "PresetCustom5": presetCustom5Name = name; break;
+        case "PresetCustom6": presetCustom6Name = name; break;
+      }
+    }
+
     internal static void GuiRenamePreset(string presetKey, string newName) {
-      if (presetKey == "PresetCustom1") { presetCustom1Name = newName; SaveConfig("PresetCustom1Name"); }
-      else if (presetKey == "PresetCustom2") { presetCustom2Name = newName; SaveConfig("PresetCustom2Name"); }
-      else if (presetKey == "PresetCustom3") { presetCustom3Name = newName; SaveConfig("PresetCustom3Name"); }
+      SetCustomPresetName(presetKey, newName);
+      SaveConfig(presetKey + "Name");
       UpdateTrayIconText();
       AfterGuiChange();
     }

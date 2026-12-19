@@ -116,8 +116,9 @@ namespace OmenSuperHub {
     static int textSize = 40;
     static int countRestore = 0, gpuClock = 0, gpuCoreOverclock = -1, gpuMemoryOverclock = -1, maxFrameRate = -1, graphicsBoostClock = 0;
     static int alreadyRead = 0, alreadyReadCode = 1000;
-    static readonly string[] PresetOrder = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetCustom1", "PresetCustom2", "PresetCustom3" };
-    static string currentPreset = "PresetCustom1", presetCustom1Name = Strings.PresetCustom1, presetCustom2Name = Strings.PresetCustom2, presetCustom3Name = Strings.PresetCustom3;
+    static readonly string[] PresetOrder = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetCustom1", "PresetCustom2", "PresetCustom3", "PresetCustom4", "PresetCustom5", "PresetCustom6" };
+    static string currentPreset = "PresetCustom1", presetCustom1Name = Strings.PresetCustom1, presetCustom2Name = Strings.PresetCustom2, presetCustom3Name = Strings.PresetCustom3,
+      presetCustom4Name = Strings.PresetCustom4, presetCustom5Name = Strings.PresetCustom5, presetCustom6Name = Strings.PresetCustom6;
     static string fanTable = "cool", fanControl = "auto", tempSensitivity = "high", tppPower = "null", iccMax = "null", acLoadline = "null", cpuPower = "null", tgpPower = "on", ppabPower = "on", dState = "normal", autoStart = "off", customIcon = "original", floatingBar = "off", floatingBarLoc = "left", floatingBarScreen = "", omenKey = OmenKeyActions.Default, omenKeyAppPath = "", omenKeyAppName = "", omenKeyShortcut = "", omenKeyPresetCandidates = "", dataLocalize = "off", appLanguage = "zh-CN", autoFanProtect = "on";
     static volatile bool monitorFan = false;
     static bool skipCheckedUpdate = false; // action 内拦截时置 true，阻止 CreateMenuItem 覆盖勾选
@@ -199,7 +200,8 @@ namespace OmenSuperHub {
       }
 
       bool isNewInstance;
-      using (Mutex mutex = new Mutex(true, "MyUniqueAppMutex", out isNewInstance)) {
+      bool selfTest = args != null && Array.IndexOf(args, "--gui-selftest") >= 0;
+      using (Mutex mutex = new Mutex(true, selfTest ? "MyUniqueAppMutex_gui_selftest" : "MyUniqueAppMutex", out isNewInstance)) {
         if (!isNewInstance) {
           return;
         }
@@ -1683,6 +1685,9 @@ namespace OmenSuperHub {
         case "PresetCustom1": return presetCustom1Name;
         case "PresetCustom2": return presetCustom2Name;
         case "PresetCustom3": return presetCustom3Name;
+        case "PresetCustom4": return presetCustom4Name;
+        case "PresetCustom5": return presetCustom5Name;
+        case "PresetCustom6": return presetCustom6Name;
         default: return presetKey;
       }
     }

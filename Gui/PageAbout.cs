@@ -130,7 +130,7 @@ namespace OmenSuperHub {
           _logo.SetBounds(Theme.S(20), Theme.S(22), Theme.S(64), Theme.S(64));
           _nameLabel.SetBounds(Theme.S(100), Theme.S(18), Theme.S(w - 120), Theme.S(34));
           _verLabel.SetBounds(Theme.S(100), Theme.S(52), Theme.S(w - 120), Theme.S(20));
-          _descLabel.SetBounds(Theme.S(100), Theme.S(74), Theme.S(w - 320), Theme.S(46));
+          _descLabel.SetBounds(Theme.S(100), Theme.S(74), Theme.S(w - 400), Theme.S(46));
           _helpBtn.SetBounds(Theme.S(w - 20 - 130), Theme.S(98), Theme.S(130), Theme.S(34));
           _githubBtn.SetBounds(Theme.S(w - 20 - 130 - 10 - 100), Theme.S(98), Theme.S(100), Theme.S(34));
         }
@@ -148,7 +148,7 @@ namespace OmenSuperHub {
         }
 
         private void LayoutSensors(int w) {
-          _sensorCard.Controls["lblSensorTitle"].SetBounds(Theme.S(18), Theme.S(12), Theme.S(w - 36), Theme.S(20));
+          _sensorCard.Controls["lblSensorTitle"].SetBounds(Theme.S(18), Theme.S(12), Theme.S(w - 36 - 96), Theme.S(20));
           int colW = (w - 36) / 4;
           for (int i = 0; i < 4; i++) {
             int x = 18 + i * colW;
@@ -232,7 +232,12 @@ namespace OmenSuperHub {
           });
         }
 
-        public override void RefreshData() { }
+        public override void RefreshData() {
+          if (_infoValues.Count > 7) {
+            if (maxCPUTemp.HasValue && _infoValues[5].Text == "--") _infoValues[5].Text = maxCPUTemp.Value + "°C";
+            if (maxGPUTemp.HasValue && _infoValues[7].Text == "--") _infoValues[7].Text = maxGPUTemp.Value + "°C";
+          }
+        }
       }
     }
   }

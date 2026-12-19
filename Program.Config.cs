@@ -689,6 +689,9 @@ namespace OmenSuperHub {
               key.SetValue("PresetCustom1Name", presetCustom1Name);
               key.SetValue("PresetCustom2Name", presetCustom2Name);
               key.SetValue("PresetCustom3Name", presetCustom3Name);
+              key.SetValue("PresetCustom4Name", presetCustom4Name);
+              key.SetValue("PresetCustom5Name", presetCustom5Name);
+              key.SetValue("PresetCustom6Name", presetCustom6Name);
               key.SetValue("FanTable", fanTable);
               key.SetValue("FanControl", fanControl);
               key.SetValue("TempSensitivity", tempSensitivity);
@@ -753,6 +756,15 @@ namespace OmenSuperHub {
                   break;
                 case "PresetCustom3Name":
                   key.SetValue("PresetCustom3Name", presetCustom3Name);
+                  break;
+                case "PresetCustom4Name":
+                  key.SetValue("PresetCustom4Name", presetCustom4Name);
+                  break;
+                case "PresetCustom5Name":
+                  key.SetValue("PresetCustom5Name", presetCustom5Name);
+                  break;
+                case "PresetCustom6Name":
+                  key.SetValue("PresetCustom6Name", presetCustom6Name);
                   break;
                 case "FanTable":
                   key.SetValue("FanTable", fanTable);
@@ -1024,7 +1036,7 @@ namespace OmenSuperHub {
     /// </summary>
     static void ApplyPresetSettings(string presetKey) {
       // 自定义预设特有字段：监控项、温度显示模式等
-      if (presetKey == "Restore" || presetKey == "PresetCustom1" || presetKey == "PresetCustom2" || presetKey == "PresetCustom3") {
+      if (presetKey == "Restore" || !IsBuiltInPreset(presetKey)) {
         if (presetKey == "Restore") {
           try {
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\OmenSuperHub")) {
@@ -1318,6 +1330,9 @@ namespace OmenSuperHub {
           presetCustom1Name = (string)key.GetValue("PresetCustom1Name", Strings.PresetCustom1);
           presetCustom2Name = (string)key.GetValue("PresetCustom2Name", Strings.PresetCustom2);
           presetCustom3Name = (string)key.GetValue("PresetCustom3Name", Strings.PresetCustom3);
+          presetCustom4Name = (string)key.GetValue("PresetCustom4Name", Strings.PresetCustom4);
+          presetCustom5Name = (string)key.GetValue("PresetCustom5Name", Strings.PresetCustom5);
+          presetCustom6Name = (string)key.GetValue("PresetCustom6Name", Strings.PresetCustom6);
 
           // 旧版升级兼容：不存在 CurrentPreset 键时迁移
           if (key.GetValue("CurrentPreset") == null) {

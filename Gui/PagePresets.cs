@@ -16,8 +16,8 @@ namespace OmenSuperHub {
           public ModernButton ApplyBtn, RenameBtn;
         }
 
-        private readonly string[] _keys = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetCustom1", "PresetCustom2", "PresetCustom3" };
-        private readonly PresetCardView[] _cards = new PresetCardView[6];
+        private string[] _keys;
+        private PresetCardView[] _cards;
         private Label _intro;
 
         public PagePresets(MainForm host) : base(host) { }
@@ -37,7 +37,9 @@ namespace OmenSuperHub {
           };
           Content.Controls.Add(_intro);
 
-          for (int i = 0; i < 6; i++) {
+          _keys = PresetOrder;
+          _cards = new PresetCardView[_keys.Length];
+          for (int i = 0; i < _keys.Length; i++) {
             string key = _keys[i];
             var view = new PresetCardView { Key = key };
             view.Card = new Card { BackColor = Theme.Bg };
@@ -139,7 +141,7 @@ namespace OmenSuperHub {
           int cardW = (contentW - gap * 2) / 3;
           int cardH = 206;
           int top = 44;
-          for (int i = 0; i < 6; i++) {
+          for (int i = 0; i < _cards.Length; i++) {
             int col = i % 3, row = i / 3;
             int x = PadX + col * (cardW + gap);
             int y = top + row * (cardH + gap);
@@ -153,11 +155,12 @@ namespace OmenSuperHub {
             v.RenameBtn.Visible = custom;
             v.RenameBtn.SetBounds(Theme.S(18 + 96 + 8), Theme.S(cardH - 50), Theme.S(96), Theme.S(34));
           }
-          SetContentHeight(top + 2 * cardH + gap + 24);
+          int rows = (_cards.Length + 2) / 3;
+          SetContentHeight(top + rows * cardH + (rows - 1) * gap + 24);
         }
 
         public override void SyncFromState() {
-          for (int i = 0; i < 6; i++) {
+          for (int i = 0; i < _cards.Length; i++) {
             PresetCardView v = _cards[i];
             bool custom = v.Key.StartsWith("PresetCustom");
             bool active = v.Key == currentPreset;

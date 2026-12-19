@@ -16,8 +16,8 @@ namespace OmenSuperHub {
         private Label _presetName, _presetDesc, _fanValue, _fanMode;
         private Label _hwTitle;
         private readonly Label[] _hwCols = new Label[6];
-        private readonly ModernButton[] _presetBtns = new ModernButton[6];
-        private readonly string[] _presetKeys = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetCustom1", "PresetCustom2", "PresetCustom3" };
+        private ModernButton[] _presetBtns;
+        private string[] _presetKeys;
         private DateTime _lastSample = DateTime.MinValue;
         private int _hwInfoLoaded;
         private string[] _hwTexts;
@@ -55,7 +55,9 @@ namespace OmenSuperHub {
           _presetCard.Controls.Add(_presetName);
           _presetDesc = MakeLabel("", 11.5f, Theme.TextDim, Theme.Card, ContentAlignment.TopLeft, "lblPresetDesc");
           _presetCard.Controls.Add(_presetDesc);
-          for (int i = 0; i < 6; i++) {
+          _presetKeys = PresetOrder;
+          _presetBtns = new ModernButton[_presetKeys.Length];
+          for (int i = 0; i < _presetKeys.Length; i++) {
             string key = _presetKeys[i];
             var btn = new ModernButton { Kind = ButtonKind.Secondary, BackColor = Theme.Card };
             btn.SetFontPx(12.5f, FontStyle.Bold);
@@ -112,7 +114,7 @@ namespace OmenSuperHub {
           _tempChart.SetBounds(Theme.S(PadX), Theme.S(140), Theme.S(halfW), Theme.S(250));
           _powerChart.SetBounds(Theme.S(PadX + halfW + gap), Theme.S(140), Theme.S(halfW), Theme.S(250));
 
-          int cardY = 404, cardH = 214;
+          int cardY = 404, cardH = 266;
           _presetCard.SetBounds(Theme.S(PadX), Theme.S(cardY), Theme.S(halfW), Theme.S(cardH));
           LayoutPresetCard(halfW, cardH);
 
@@ -134,7 +136,7 @@ namespace OmenSuperHub {
           int btnGap = 8;
           int btnW = (w - x * 2 - btnGap * 2) / 3;
           int btnH = 34;
-          for (int i = 0; i < 6; i++) {
+          for (int i = 0; i < _presetBtns.Length; i++) {
             int col = i % 3, row = i / 3;
             _presetBtns[i].SetBounds(
               Theme.S(x + col * (btnW + btnGap)),
@@ -146,8 +148,8 @@ namespace OmenSuperHub {
         private void LayoutFanCard(int w, int h) {
           int x = 18;
           _fanCard.Controls["lblFanTitle"].SetBounds(Theme.S(x), Theme.S(12), Theme.S(w - x * 2), Theme.S(20));
-          _fanValue.SetBounds(Theme.S(x), Theme.S(40), Theme.S(w - x * 2), Theme.S(46));
-          _fanMode.SetBounds(Theme.S(x), Theme.S(96), Theme.S(w - x * 2), Theme.S(60));
+          _fanValue.SetBounds(Theme.S(x), Theme.S(56), Theme.S(w - x * 2), Theme.S(46));
+          _fanMode.SetBounds(Theme.S(x), Theme.S(122), Theme.S(w - x * 2), Theme.S(60));
         }
 
         private void LayoutHwCard(int w, int h) {
@@ -249,7 +251,7 @@ namespace OmenSuperHub {
           string key = currentPreset;
           _presetName.Text = GetPresetDisplayName(key);
           _presetDesc.Text = GetPresetDescription(key);
-          for (int i = 0; i < 6; i++) {
+          for (int i = 0; i < _presetBtns.Length; i++) {
             bool sel = _presetKeys[i] == key;
             if (_presetBtns[i].Selected != sel) {
               _presetBtns[i].Selected = sel;

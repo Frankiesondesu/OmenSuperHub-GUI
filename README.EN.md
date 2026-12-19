@@ -25,13 +25,13 @@ Entry: the first item in the tray context menu ("Open Control Center"), or launc
 
 * **Overview**: CPU / GPU temperature, power and frequency cards with live charts, quick preset switching, fan speeds, hardware info
 
-* **Presets**: apply / rename presets; custom presets show a parameter summary
+* **Presets**: 3 built-in + 6 custom presets; apply, rename, custom presets show a parameter summary
 
 * **Fans**: silent / cool / custom curves with curve editor, auto / max / manual speed, response speed, high-temp protection, reverse dust cleaning
 
 * **Performance**: CPU power, AC Load Line, CPU undervolt, IccMax, TGP / PPAB / dState / TPP, GPU core and memory overclock, clock limit, max frame rate, DB version, graphics mode
 
-* **Lighting**: keyboard / light bar protocol, brightness, zone colors, animation effects, per-key RGB
+* **Lighting**: keyboard / light bar protocol, brightness, zone colors, animation effects, live keyboard preview, per-key RGB
 
 * **Settings**: language, autostart, tray icon, data localize, monitoring metrics, overlay, Omen key
 

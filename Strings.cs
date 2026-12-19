@@ -62,6 +62,9 @@
     public static string PresetCustom1 => T("自定义预设1", "自定義預設1", "Custom 1");
     public static string PresetCustom2 => T("自定义预设2", "自定義預設2", "Custom 2");
     public static string PresetCustom3 => T("自定义预设3", "自定義預設3", "Custom 3");
+    public static string PresetCustom4 => T("自定义预设4", "自定義預設4", "Custom 4");
+    public static string PresetCustom5 => T("自定义预设5", "自定義預設5", "Custom 5");
+    public static string PresetCustom6 => T("自定义预设6", "自定義預設6", "Custom 6");
     public static string ActivePreset => T("预设 ", "預設 ", "Preset ");
     public static string RenamePreset => T("重命名", "重新命名", "Rename");
     public static string RenamePresetTitle => T("重命名预设", "重新命名預設", "Rename Preset");
@@ -846,6 +849,8 @@
 
     // 灯效
     public static string LightSubtitle => T("键盘与灯条灯光控制", "鍵盤與燈條燈光控制", "Keyboard and light bar lighting");
+    public static string LightPreviewTitle => T("实时预览", "即時預覽", "Live Preview");
+    public static string LightPreviewHint => T("示意效果，实际以硬件为准", "示意效果，實際以硬體為準", "Illustrative only; actual hardware may differ");
     public static string LightNotSupported => T("未检测到支持的灯效设备", "未偵測到支援的燈效裝置", "No supported lighting device detected");
     public static string LightKeyboard => T("键盘", "鍵盤", "Keyboard");
     public static string LightingPerKeyHint => T(
