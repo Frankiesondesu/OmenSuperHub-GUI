@@ -798,6 +798,9 @@ namespace OmenSuperHub {
               key.SetValue("FloatingBarLoc", floatingBarLoc);
               key.SetValue("FloatingBar", floatingBar);
               key.SetValue("FloatingBarScreen", floatingBarScreen);
+              key.SetValue("FloatingDragMode", floatingDragMode);
+              key.SetValue("FloatingPosX", floatingPosX);
+              key.SetValue("FloatingPosY", floatingPosY);
               key.SetValue("DataLocalize", dataLocalize);
               key.SetValue("AppLanguage", appLanguage);
               key.SetValue("AutoFanProtect", autoFanProtect);
@@ -934,6 +937,14 @@ namespace OmenSuperHub {
                   break;
                 case "FloatingBarScreen":
                   key.SetValue("FloatingBarScreen", floatingBarScreen);
+                  break;
+                case "FloatingDragMode":
+                  key.SetValue("FloatingDragMode", floatingDragMode);
+                  break;
+                case "FloatingPos":
+                  key.SetValue("FloatingPosX", floatingPosX);
+                  key.SetValue("FloatingPosY", floatingPosY);
+                  key.SetValue("FloatingBarLoc", floatingBarLoc);
                   break;
                 case "FloatingBar":
                   key.SetValue("FloatingBar", floatingBar);
@@ -1471,7 +1482,12 @@ namespace OmenSuperHub {
           if (textSizeTrackBar != null) textSizeTrackBar.Value = textSize / 4;
 
           floatingBarLoc = (string)key.GetValue("FloatingBarLoc", "left");
-          UpdateCheckedState("floatingBarLocGroup", floatingBarLoc == "left" ? Strings.FloatingLocLeft : Strings.FloatingLocRight);
+          floatingPosX = (int)key.GetValue("FloatingPosX", -1);
+          floatingPosY = (int)key.GetValue("FloatingPosY", -1);
+          floatingDragMode = (string)key.GetValue("FloatingDragMode", "direct");
+          string locCheck = floatingBarLoc == "left" ? Strings.FloatingLocLeft
+                          : (floatingBarLoc == "right" ? Strings.FloatingLocRight : null);
+          UpdateCheckedState("floatingBarLocGroup", locCheck);
 
           floatingBarScreen = (string)key.GetValue("FloatingBarScreen", "");
           floatingBar = (string)key.GetValue("FloatingBar", "off");

@@ -114,6 +114,9 @@ namespace OmenSuperHub {
     static int DBVersion = 2, countDB = 0, countDBInit = 10, tryTimes = 0, maxRetry = 5, CPULimitDB = 20;
     static ToolStripMenuItem performanceControlMenu;
     static int textSize = 40;
+    // 浮窗拖动：模式 direct(直接拖)/alt(按住Alt拖)/switch(开关模式)，以及自定义坐标
+    static string floatingDragMode = "direct";
+    static int floatingPosX = -1, floatingPosY = -1; // -1 表示未设置自定义坐标，走锚点
     static int countRestore = 0, gpuClock = 0, gpuCoreOverclock = -1, gpuMemoryOverclock = -1, maxFrameRate = -1, graphicsBoostClock = 0;
     static int alreadyRead = 0, alreadyReadCode = 1000;
     static readonly string[] PresetOrder = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetPowerSave", "PresetBalanced", "PresetPerformance", "PresetCustom1", "PresetCustom2", "PresetCustom3", "PresetCustom4", "PresetCustom5", "PresetCustom6" };
@@ -1579,16 +1582,39 @@ namespace OmenSuperHub {
     }
 
     static readonly object _floatingLock = new object();
+
+    // 拖动模式字符串 <-> 枚举
+    static FloatingForm.DragMode CurrentDragMode {
+      get {
+        if (floatingDragMode == "alt") return FloatingForm.DragMode.Alt;
+        if (floatingDragMode == "switch") return FloatingForm.DragMode.Switch;
+        return FloatingForm.DragMode.Direct;
+      }
+    }
+
     // 显示浮窗
     static void ShowFloatingForm() {
       lock (_floatingLock) {
         if (floatingForm == null || floatingForm.IsDisposed) {
-          floatingForm = new FloatingForm(monitorText(), textSize, floatingBarLoc, GetFloatingScreen());
+          Point? customPos = (floatingBarLoc == "custom" && floatingPosX >= 0 && floatingPosY >= 0)
+            ? new Point(floatingPosX, floatingPosY) : (Point?)null;
+          floatingForm = new FloatingForm(monitorText(), textSize, floatingBarLoc,
+            GetFloatingScreen(), CurrentDragMode, customPos, OnFloatingPositionChanged);
           floatingForm.Show();
         } else {
           floatingForm.BringToFront();
         }
       }
+    }
+
+    // 浮窗拖动结束：记录自定义坐标并持久化，同时把位置状态切到 custom
+    static void OnFloatingPositionChanged(Point pos) {
+      floatingPosX = pos.X;
+      floatingPosY = pos.Y;
+      floatingBarLoc = "custom";
+      SaveConfig("FloatingPos");
+      // 同步菜单勾选（自定义不属于 left/right，两个锚点都不勾选）；不重建菜单以免打断拖动
+      try { UpdateCheckedState("floatingBarLocGroup", null); } catch { }
     }
 
     // 关闭浮窗

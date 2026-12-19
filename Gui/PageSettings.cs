@@ -10,7 +10,7 @@ namespace OmenSuperHub {
     internal sealed partial class MainForm {
       private sealed class PageSettings : PageBase {
         private Card _generalCard, _monitorCard, _overlayCard, _omenKeyCard;
-        private SegmentedControl _langSeg, _iconSeg, _refreshSeg, _tempSeg, _overlayLocSeg, _overlayScreenSeg, _omenActionSeg;
+        private SegmentedControl _langSeg, _iconSeg, _refreshSeg, _tempSeg, _overlayLocSeg, _overlayScreenSeg, _overlayDragModeSeg, _omenActionSeg;
         private ToggleSwitch _autoStartToggle, _localizeToggle;
         private ToggleSwitch _cpuMonToggle, _gpuMonToggle, _fanMonToggle;
         private readonly ToggleSwitch[] _metricToggles = new ToggleSwitch[6];
@@ -200,6 +200,17 @@ namespace OmenSuperHub {
             if (idx >= 0 && idx < _screenDevices.Length) GuiSetFloatingScreen(_screenDevices[idx]);
           };
           _overlayCard.Controls.Add(_overlayScreenSeg);
+
+          AddCardLabel(_overlayCard, Strings.FloatingDragMode, 12f, Theme.Text, "lblOvDragMode");
+          _overlayDragModeSeg = new SegmentedControl { BackColor = Theme.Card };
+          _overlayDragModeSeg.Items = new[] { Strings.FloatingDragDirect, Strings.FloatingDragAlt, Strings.FloatingDragSwitch };
+          _overlayDragModeSeg.SelectedIndexChanged += (s, e) => {
+            if (_syncing) return;
+            string[] modes = { "direct", "alt", "switch" };
+            int idx = _overlayDragModeSeg.SelectedIndex;
+            if (idx >= 0 && idx < modes.Length) GuiSetFloatingDragMode(modes[idx]);
+          };
+          _overlayCard.Controls.Add(_overlayDragModeSeg);
         }
 
         private void BuildOmenKey() {
@@ -280,9 +291,9 @@ namespace OmenSuperHub {
           LayoutMonitor(contentW, monH);
           y += monH + gap;
 
-          _overlayCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(232));
+          _overlayCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(276));
           LayoutOverlay(contentW);
-          y += 232 + gap;
+          y += 276 + gap;
 
           int omenRows = (_candidateToggles.Length + 2) / 3;
           int omenH = 136 + omenRows * 34 + 4 + 122;
@@ -313,8 +324,14 @@ namespace OmenSuperHub {
           LayoutRow(_monitorCard, "lblMonCpu", _cpuMonToggle, 44, 170, 80);
           int y = 88;
           if (hasNVIDIAGpu) {
+            _monitorCard.Controls["lblMonGpu"].Visible = true;
+            _gpuMonToggle.Visible = true;
             LayoutRow(_monitorCard, "lblMonGpu", _gpuMonToggle, y, 170, 80);
             y += 44;
+          } else {
+            // 无独显机型：隐藏 GPU 标签与开关，否则它们停在默认 (0,0) 压住卡片标题
+            _monitorCard.Controls["lblMonGpu"].Visible = false;
+            _gpuMonToggle.Visible = false;
           }
           LayoutRow(_monitorCard, "lblMonFan", _fanMonToggle, y, 170, 80);
           y += 44;
@@ -338,6 +355,7 @@ namespace OmenSuperHub {
           LayoutRow(_overlayCard, "lblOvSize", _overlaySizeSlider, 88, 170, 380);
           LayoutRow(_overlayCard, "lblOvLoc", _overlayLocSeg, 132, 170, 300);
           LayoutRow(_overlayCard, "lblOvScreen", _overlayScreenSeg, 176, 170, 420);
+          LayoutRow(_overlayCard, "lblOvDragMode", _overlayDragModeSeg, 220, 170, 460);
         }
 
         private void LayoutOmenKey(int w) {
@@ -415,6 +433,9 @@ namespace OmenSuperHub {
               }
             }
             _overlayScreenSeg.SetSelectedSilent(screenIdx);
+            string[] dragModes = { "direct", "alt", "switch" };
+            int dragIdx = Array.IndexOf(dragModes, floatingDragMode);
+            _overlayDragModeSeg.SetSelectedSilent(dragIdx < 0 ? 0 : dragIdx);
 
             string[] actions = { OmenKeyActions.Default, OmenKeyActions.Overlay, OmenKeyActions.Preset, OmenKeyActions.App, OmenKeyActions.Shortcut, OmenKeyActions.None };
             int actionIdx = Array.IndexOf(actions, omenKey);

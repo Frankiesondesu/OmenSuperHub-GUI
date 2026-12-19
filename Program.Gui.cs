@@ -525,9 +525,30 @@ namespace OmenSuperHub {
 
     internal static void GuiSetFloatingLoc(string loc) {
       floatingBarLoc = loc;
+      floatingPosX = floatingPosY = -1; // 回到锚点时清除自定义坐标
       UpdateFloatingText();
       SaveConfig("FloatingBarLoc");
       AfterGuiChange();
+    }
+
+    internal static void GuiSetFloatingDragMode(string mode) {
+      floatingDragMode = mode;
+      FloatingForm form;
+      lock (_floatingLock) form = floatingForm;
+      if (form != null && !form.IsDisposed) {
+        try { form.SetDragMode(CurrentDragMode); } catch { }
+      }
+      SaveConfig("FloatingDragMode");
+      AfterGuiChange();
+    }
+
+    // switch 模式下开启/关闭“允许拖动”
+    internal static void GuiSetFloatingSwitchDrag(bool enabled) {
+      FloatingForm form;
+      lock (_floatingLock) form = floatingForm;
+      if (form != null && !form.IsDisposed) {
+        try { form.SetSwitchDragEnabled(enabled); } catch { }
+      }
     }
 
     internal static void GuiSetFloatingScreen(string deviceName) {

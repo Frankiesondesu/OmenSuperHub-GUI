@@ -508,6 +508,14 @@
     public static string FloatingHide => T("关闭浮窗", "關閉浮窗", "Hide Overlay");
     public static string FloatingLocLeft => T("左上角", "左上角", "Top Left");
     public static string FloatingLocRight => T("右上角", "右上角", "Top Right");
+    public static string FloatingLocCustom => T("自定义位置", "自訂位置", "Custom Position");
+    public static string FloatingDragMode => T("拖动方式", "拖動方式", "Drag Mode");
+    public static string FloatingDragDirect => T("直接拖动", "直接拖動", "Drag Directly");
+    public static string FloatingDragAlt => T("按住 Alt 拖动", "按住 Alt 拖動", "Hold Alt to Drag");
+    public static string FloatingDragSwitch => T("开关模式", "開關模式", "Toggle Mode");
+    public static string FloatingDragSwitchOn => T("开启拖动", "開啟拖動", "Enable Dragging");
+    public static string FloatingDragSwitchOff => T("关闭拖动", "關閉拖動", "Disable Dragging");
+    public static string FloatingDragTip => T("💡 拖动浮窗可自由定位；点左上角/右上角可一键归位", "💡 拖動浮窗可自由定位；點左上角/右上角可一鍵歸位", "💡 Drag the overlay to reposition; click Top Left/Right to reset");
     public static string FloatingScreen => T("显示器选择", "顯示器選擇", "Display");
     public static string FloatingScreenPrimary => T("主屏幕", "主螢幕", "Primary");
 

@@ -1215,14 +1215,51 @@ namespace OmenSuperHub {
       floatingBarMenu.DropDownItems.Add(new ToolStripSeparator()); // Separator between groups
       floatingBarMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingLocLeft, "floatingBarLocGroup", (s, e) => {
         floatingBarLoc = "left";
+        floatingPosX = floatingPosY = -1; // 清除自定义坐标，回到锚点
         UpdateFloatingText();
         SaveConfig("FloatingBarLoc");
-      }, true));
+      }, floatingBarLoc == "left"));
       floatingBarMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingLocRight, "floatingBarLocGroup", (s, e) => {
         floatingBarLoc = "right";
+        floatingPosX = floatingPosY = -1;
         UpdateFloatingText();
         SaveConfig("FloatingBarLoc");
-      }, false));
+      }, floatingBarLoc == "right"));
+      var customLocItem = new ToolStripMenuItem(Strings.FloatingLocCustom) { Tag = "floatingBarLocGroup", Enabled = false };
+      customLocItem.Checked = floatingBarLoc == "custom";
+      floatingBarMenu.DropDownItems.Add(customLocItem);
+      floatingBarMenu.DropDownOpening += (s, e) => { customLocItem.Checked = floatingBarLoc == "custom"; };
+      floatingBarMenu.DropDownItems.Add(new ToolStripSeparator());
+
+      // ---- 拖动方式 ----
+      ToolStripMenuItem dragModeMenu = new ToolStripMenuItem(Strings.FloatingDragMode);
+      dragModeMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.FloatingDragTip) { Enabled = false });
+      dragModeMenu.DropDownItems.Add(new ToolStripSeparator());
+      dragModeMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingDragDirect, "floatingDragModeGroup", (s, e) => {
+        GuiSetFloatingDragMode("direct");
+      }, floatingDragMode == "direct"));
+      dragModeMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingDragAlt, "floatingDragModeGroup", (s, e) => {
+        GuiSetFloatingDragMode("alt");
+      }, floatingDragMode == "alt"));
+      dragModeMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingDragSwitch, "floatingDragModeGroup", (s, e) => {
+        GuiSetFloatingDragMode("switch");
+      }, floatingDragMode == "switch"));
+      // switch 模式下动态显示“开启/关闭拖动”
+      bool switchDragEnabled = false;
+      ToolStripMenuItem switchDragItem = new ToolStripMenuItem(Strings.FloatingDragSwitchOn);
+      switchDragItem.Visible = false;
+      switchDragItem.Click += (s, e) => {
+        switchDragEnabled = !switchDragEnabled;
+        GuiSetFloatingSwitchDrag(switchDragEnabled);
+      };
+      dragModeMenu.DropDownOpening += (s, e) => {
+        switchDragItem.Visible = floatingDragMode == "switch";
+        if (floatingDragMode != "switch") switchDragEnabled = false;
+        switchDragItem.Text = switchDragEnabled ? Strings.FloatingDragSwitchOff : Strings.FloatingDragSwitchOn;
+      };
+      dragModeMenu.DropDownItems.Add(new ToolStripSeparator());
+      dragModeMenu.DropDownItems.Add(switchDragItem);
+      floatingBarMenu.DropDownItems.Add(dragModeMenu);
       floatingBarMenu.DropDownItems.Add(new ToolStripSeparator());
 
       // ---- 显示器选择 ----
