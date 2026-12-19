@@ -77,6 +77,12 @@ namespace OmenSuperHub {
       menu.Closing -= TrayMenu_Closing;
       menu.Closing += TrayMenu_Closing;
 
+      // 控制中心入口
+      var openCenterItem = CreateMenuItem(Strings.OpenMainWindow, null, (s, e) => ShowMainWindow(), false);
+      openCenterItem.Font = new Font(openCenterItem.Font, FontStyle.Bold);
+      menu.Items.Add(openCenterItem);
+      menu.Items.Add(new ToolStripSeparator());
+
       ToolStripMenuItem sysInfoMenu = new ToolStripMenuItem(Strings.SysInfo);
       sysInfoMenu.DropDownItems.Add(new ToolStripMenuItem($"{Strings.SysModelName}: {deviceDisplayName}") { Enabled = false });
       sysInfoMenu.DropDownItems.Add(new ToolStripMenuItem($"{Strings.SysModelValidation}: {Validation(deviceDisplayName)}") { Enabled = false });

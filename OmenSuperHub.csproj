@@ -39,6 +39,8 @@
     <UseApplicationTrust>false</UseApplicationTrust>
     <PublishWizardCompleted>true</PublishWizardCompleted>
     <BootstrapperEnabled>true</BootstrapperEnabled>
+    <!-- dotnet CLI (Core MSBuild) needs preserialized resources for non-string resx entries -->
+    <GenerateResourceUsePreserializedResources Condition="'$(MSBuildRuntimeType)' == 'Core'">true</GenerateResourceUsePreserializedResources>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
@@ -290,6 +292,9 @@
     <Reference Include="System.Windows.Forms.DataVisualization" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Resources.Extensions">
+      <HintPath>lib\System.Resources.Extensions.dll</HintPath>
+    </Reference>
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Xml.ReaderWriter, Version=4.1.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
       <HintPath>packages\System.Xml.ReaderWriter.4.3.1\lib\net46\System.Xml.ReaderWriter.dll</HintPath>
@@ -300,6 +305,16 @@
     <Reference Include="WindowsFormsIntegration" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Gui\GuiTheme.cs" />
+    <Compile Include="Gui\MainForm.cs" />
+    <Compile Include="Gui\PageDashboard.cs" />
+    <Compile Include="Gui\PagePresets.cs" />
+    <Compile Include="Gui\PageFans.cs" />
+    <Compile Include="Gui\PagePerformance.cs" />
+    <Compile Include="Gui\PageLighting.cs" />
+    <Compile Include="Gui\PageSettings.cs" />
+    <Compile Include="Gui\PageAbout.cs" />
+    <Compile Include="Program.Gui.cs" />
     <Compile Include="App\Logger.cs" />
     <Compile Include="App\OmenLighting.cs" />
     <Compile Include="FloatingForm.cs">

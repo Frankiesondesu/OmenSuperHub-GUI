@@ -758,5 +758,128 @@
     public static string DeviceNotFound => T("未找到描述包含 NVIDIA 的显示适配器！", "未找到描述包含 NVIDIA 的顯示卡！", "Display adapter containing 'NVIDIA' not found!");
     public static string RestartGPUSuccess => T("重启显卡成功！", "重啟顯示卡成功！", "Restart GPU successful!");
     public static string RestartGPUFailed => T("重启显卡失败！", "重啟顯示卡失敗！", "Failed to restart GPU!");
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 控制中心（GUI）
+    // ─────────────────────────────────────────────────────────────────────────
+    public static string NavDashboard => T("概览", "概覽", "Overview");
+    public static string NavPresets => T("性能预设", "效能預設", "Presets");
+    public static string NavFans => T("风扇", "風扇", "Fans");
+    public static string NavPerformance => T("性能控制", "效能控制", "Performance");
+    public static string NavLighting => T("灯效", "燈效", "Lighting");
+    public static string NavSettings => T("设置", "設定", "Settings");
+    public static string NavAbout => T("关于", "關於", "About");
+    public static string AppSubtitle => T("控制中心", "控制中心", "Control Center");
+    public static string GuiStartFailed => T("无法打开控制中心", "無法開啟控制中心", "Failed to open Control Center");
+    public static string OpenMainWindow => T("打开控制中心", "開啟控制中心", "Open Control Center");
+
+    public static string StatusAcPower => T("交流电源", "交流電源", "AC Power");
+    public static string StatusBattery => T("电池供电", "電池供電", "On Battery");
+    public static string StatusMonitorOff => T("监控已关闭", "監控已關閉", "Monitoring off");
+    public static string StatusNoGpu => T("未检测到独立显卡", "未偵測到獨立顯示卡", "No dGPU detected");
+
+    // 概览
+    public static string DashSubtitle => T("实时监控与快捷控制", "即時監控與快捷控制", "Live monitoring and quick controls");
+    public static string DashCurrentPreset => T("当前预设", "目前預設", "Current preset");
+    public static string DashMaxTemp => T("最高", "最高", "Max");
+    public static string DashFreq => T("频率", "頻率", "Freq");
+    public static string DashPresetCard => T("当前预设", "目前預設", "Current preset");
+    public static string DashFanCard => T("风扇转速", "風扇轉速", "Fan Speed");
+    public static string DashHardwareCard => T("硬件信息", "硬體資訊", "Hardware");
+    public static string DashManualRpm => T("手动", "手動", "Manual");
+    public static string DashFanModeFormat => T("控制模式：{0}   ·   风扇曲线：{1}", "控制模式：{0}   ·   風扇曲線：{1}", "Mode: {0}  ·  Fan curve: {1}");
+    public static string DashPresetCustomDesc => T(
+      "自定义预设，可在托盘菜单或控制中心调整各项参数。",
+      "自訂預設，可在托盤選單或控制中心調整各項參數。",
+      "Custom preset. Adjust its settings from the tray menu or Control Center.");
+
+    // 性能预设
+    public static string PresetsSubtitle => T("选择或管理性能预设", "選擇或管理效能預設", "Choose or manage performance presets");
+    public static string PresetsIntro => T(
+      "点击「应用」切换预设；自定义预设可重命名，并各自保存功耗、风扇与 GPU 设置。",
+      "點擊「套用」切換預設；自訂預設可重新命名，並各自儲存功耗、風扇與 GPU 設定。",
+      "Click Apply to switch presets. Custom presets can be renamed and keep their own power, fan and GPU settings.");
+    public static string PresetBuiltIn => T("内置预设", "內建預設", "Built-in");
+    public static string PresetCustom => T("自定义预设", "自訂預設", "Custom");
+    public static string PresetApply => T("应用", "套用", "Apply");
+    public static string PresetInUse => T("使用中", "使用中", "Active");
+    public static string PresetRename => T("重命名", "重新命名", "Rename");
+    public static string PresetRenameTitle => T("重命名预设", "重新命名預設", "Rename preset");
+    public static string PresetRenamePrompt => T("输入新的预设名称：", "輸入新的預設名稱：", "Enter a new preset name:");
+    public static string PresetRenameEmpty => T("预设名称不能为空", "預設名稱不能為空", "Preset name cannot be empty");
+    public static string PresetCustomEmpty => T("该预设尚未保存任何设置。", "此預設尚未儲存任何設定。", "This preset has no saved settings yet.");
+
+    // 风扇
+    public static string FansSubtitle => T("风扇曲线、转速模式与保护", "風扇曲線、轉速模式與保護", "Fan curves, speed modes and protection");
+    public static string FansCurveTitle => T("风扇曲线", "風扇曲線", "Fan Curve");
+    public static string FansCurveDesc => T(
+      "根据 CPU / GPU 温度自动调节风扇转速。选择一种曲线后，点击「编辑曲线」调整温度点。",
+      "根據 CPU / GPU 溫度自動調節風扇轉速。選擇一種曲線後，點擊「編輯曲線」調整溫度點。",
+      "Adjust fan speed by CPU/GPU temperature. Pick a curve, then click Edit curve to tune its points.");
+    public static string FansEditCurve => T("编辑曲线", "編輯曲線", "Edit curve");
+    public static string FansControlTitle => T("风扇控制", "風扇控制", "Fan Control");
+    public static string FansManualHint => T("拖动滑块设定固定转速，松开后生效。", "拖曳滑桿設定固定轉速，放開後生效。", "Drag the slider to set a fixed speed. Takes effect when released.");
+    public static string FansManualDisabledHint => T("切换到「手动」后可使用滑块设定固定转速。", "切換到「手動」後可使用滑桿設定固定轉速。", "Switch to Manual to use the slider.");
+    public static string FansCurrentNow => T("当前转速：{0}", "目前轉速：{0}", "Current speed: {0}");
+    public static string FansAdvancedTitle => T("高级设置", "進階設定", "Advanced");
+    public static string FansCleanDesc => T(
+      "风扇反转吹出灰尘，过程中噪音较大，可随时点击停止。",
+      "風扇反轉吹出灰塵，過程中噪音較大，可隨時點擊停止。",
+      "Fans spin in reverse to blow out dust. It is noisy; you can stop at any time.");
+    public static string FansNote => T(
+      "提示：曲线文件（silent.txt / cool.txt / custom.txt）保存在程序所在目录，也可以在托盘菜单中右键风扇曲线进行编辑。",
+      "提示：曲線檔案（silent.txt / cool.txt / custom.txt）儲存在程式所在目錄，也可以在托盤選單中右鍵風扇曲線進行編輯。",
+      "Tip: curve files (silent.txt / cool.txt / custom.txt) live next to the executable. You can also right-click fan curves in the tray menu to edit them.");
+
+    // 性能控制
+    public static string PerfSubtitle => T("CPU / GPU 功耗、频率与显卡模式", "CPU / GPU 功耗、頻率與顯示卡模式", "CPU/GPU power, clocks and graphics mode");
+    public static string PerfApply => T("应用", "套用", "Apply");
+    public static string PerfReset => T("重置", "重設", "Reset");
+    public static string PerfCpuEnable => T("限制 CPU 功率", "限制 CPU 功率", "Limit CPU power");
+    public static string PerfTppEnable => T("限制 TPP 功率", "限制 TPP 功率", "Limit TPP power");
+    public static string PerfNotSetCore => T("Core 不设置", "Core 不設定", "Unset Core");
+    public static string PerfNotSetCache => T("Cache 不设置", "Cache 不設定", "Unset Cache");
+    public static string PerfGpuTuneTitle => T("GPU 频率与超频", "GPU 頻率與超頻", "GPU Clocks & Overclock");
+    public static string PerfIccNotSupported => T("当前平台不支持通过此方式修改 IccMax", "目前平台不支援透過此方式修改 IccMax", "IccMax is not supported on this platform");
+    public static string PerfUnlockDb => T("解锁 DB", "解鎖 DB", "Unlock DB");
+    public static string GpuAppsRefresh => T("刷新列表", "重新整理清單", "Refresh list");
+
+    // 灯效
+    public static string LightSubtitle => T("键盘与灯条灯光控制", "鍵盤與燈條燈光控制", "Keyboard and light bar lighting");
+    public static string LightNotSupported => T("未检测到支持的灯效设备", "未偵測到支援的燈效裝置", "No supported lighting device detected");
+    public static string LightKeyboard => T("键盘", "鍵盤", "Keyboard");
+    public static string LightingPerKeyHint => T(
+      "单键 RGB 为实验性功能，设置会直接写入键盘固件。",
+      "單鍵 RGB 為實驗性功能，設定會直接寫入鍵盤韌體。",
+      "Per-key RGB is experimental. Settings are written directly to the keyboard firmware.");
+
+    // 设置
+    public static string SettingsSubtitle => T("程序偏好与系统集成", "程式偏好與系統整合", "App preferences and system integration");
+    public static string SettingsGeneralTitle => T("通用", "一般", "General");
+    public static string SettingsMetricShow => T("监控项显示", "監控項顯示", "Visible metrics");
+    public static string SettingsOverlayShow => T("显示浮窗", "顯示浮窗", "Show overlay");
+    public static string SettingsOverlaySize => T("字号", "字號", "Font size");
+    public static string SettingsOverlayLoc => T("位置", "位置", "Position");
+    public static string SettingsOmenKeyHint => T("按下 Omen 键时执行的动作", "按下 Omen 鍵時執行的動作", "Action when pressing the Omen key");
+    public static string SettingsOmenKeyCandidates => T("可切换的预设（Omen 键 / 托盘滚动）", "可切換的預設（Omen 鍵 / 托盤滾動）", "Presets in rotation (Omen key / tray scroll)");
+    public static string SettingsOmenKeyClearApp => T("清除应用", "清除應用程式", "Clear app");
+    public static string SettingsOmenKeyClearShortcut => T("清除快捷键", "清除快速鍵", "Clear shortcut");
+
+    // 关于
+    public static string AboutSubtitle => T("设备信息与程序说明", "裝置資訊與程式說明", "Device info and about");
+    public static string AboutVersion => T("版本", "版本", "Version");
+    public static string AboutDesc => T(
+      "暗影精灵第三方控制中心，支持性能预设、风扇曲线、功耗调节、灯效与硬件监控。",
+      "暗影精靈第三方控制中心，支援效能預設、風扇曲線、功耗調節、燈效與硬體監控。",
+      "A third-party control center for OMEN laptops: presets, fan curves, power tuning, lighting and monitoring.");
+    public static string AboutHelpBtn => T("打开帮助", "開啟說明", "Open Help");
+    public static string AboutSensorsTitle => T("传感器", "感測器", "Sensors");
+    public static string AboutSensorRefresh => T("刷新", "重新整理", "Refresh");
+    public static string AboutMemory => T("内存", "記憶體", "Memory");
+    public static string AboutOs => T("系统", "系統", "OS");
+    public static string AboutDisclaimer => T(
+      "本程序不属于 HP 或 OMEN，品牌名称仅供参考。程序与硬件直接交互，可能具有潜在危险或破坏性，使用者自行承担使用本程序的所有后果。",
+      "本程式不屬於 HP 或 OMEN，品牌名稱僅供參考。程式與硬體直接互動，可能具有潛在危險或破壞性，使用者自行承擔使用本程式的所有後果。",
+      "This program is not affiliated with HP or OMEN; brand names are for reference only. It interacts directly with hardware and may be potentially dangerous or destructive. Use at your own risk.");
   }
 }

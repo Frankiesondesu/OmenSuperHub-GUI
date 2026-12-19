@@ -360,6 +360,13 @@ namespace OmenSuperHub {
         //Console.WriteLine($"IsIntelGraphics: {OmenHsaClient.IsIntelGraphics()}");
 
         Logger.Info($"version: {version}");
+        if (args != null && Array.IndexOf(args, "--gui-selftest") >= 0) {
+          RunGuiSelfTest();
+          return;
+        }
+        if (args != null && Array.IndexOf(args, "--gui") >= 0) {
+          ShowMainWindow();
+        }
         Application.Run();
       }
     }
