@@ -1,18 +1,41 @@
 <div align="center">
   <img src="./Resources/1.png" width="150" alt="OmenSuperHub Logo">
-  <h1 align="center">OmenSuperHub</h1>
+  <h1 align="center">OmenSuperHub-GUI</h1>
 </div>
 
 <div align="center">
-  <a href="https://github.com/breadeding/OmenSuperHub/releases/latest"><img src="https://img.shields.io/github/release/breadeding/OmenSuperHub?label=latest&logo=github&style=for-the-badge" alt="GitHub Releases"></a>
-  <a href="https://github.com/breadeding/OmenSuperHub/stargazers"><img src="https://img.shields.io/github/stars/breadeding/OmenSuperHub.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
-  <a href="https://github.com/breadeding/OmenSuperHub/releases"><img src="https://img.shields.io/github/downloads/breadeding/OmenSuperHub/total.svg?logo=github&style=for-the-badge" alt="GitHub Releases"></a>
+  <a href="https://github.com/breadeding/OmenSuperHub/releases/latest"><img src="https://img.shields.io/github/release/breadeding/OmenSuperHub?label=upstream&logo=github&style=for-the-badge" alt="Upstream Release"></a>
+  <a href="https://github.com/Frankiesondesu/OmenSuperHub-GUI/stargazers"><img src="https://img.shields.io/github/stars/Frankiesondesu/OmenSuperHub-GUI.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
+  <a href="https://github.com/Frankiesondesu/OmenSuperHub-GUI/forks"><img src="https://img.shields.io/github/forks/Frankiesondesu/OmenSuperHub-GUI.svg?logo=github&style=for-the-badge" alt="GitHub forks"></a>
   <div><br></div>
 
-  **HP Omen/HyperX Laptop Third-Party Control Console**
+  **HP OMEN / HyperX Laptop Third-Party Control Console · GUI Branch**
+
+  <a href="https://github.com/breadeding/OmenSuperHub">Forked from breadeding/OmenSuperHub</a>
+  <div><br></div>
 
   [简体中文](README.md) | [繁體中文](README.zh-TW.md) | English
 </div>
+
+Control Center GUI
+=
+This branch adds a graphical control center on top of the original OmenSuperHub: dark theme, DPI-aware, borderless window. The original tray menu and all existing features are unchanged — you can keep using the tray only, or the control center only.
+
+Entry: the first item in the tray context menu ("Open Control Center"), or launch with `OmenSuperHub.exe --gui`. Inside the window, `Ctrl+1..7` switches pages and `Esc` closes the window (the app stays in the tray).
+
+* **Overview**: CPU / GPU temperature, power and frequency cards with live charts, quick preset switching, fan speeds, hardware info
+
+* **Presets**: apply / rename presets; custom presets show a parameter summary
+
+* **Fans**: silent / cool / custom curves with curve editor, auto / max / manual speed, response speed, high-temp protection, reverse dust cleaning
+
+* **Performance**: CPU power, AC Load Line, CPU undervolt, IccMax, TGP / PPAB / dState / TPP, GPU core and memory overclock, clock limit, max frame rate, DB version, graphics mode
+
+* **Lighting**: keyboard / light bar protocol, brightness, zone colors, animation effects, per-key RGB
+
+* **Settings**: language, autostart, tray icon, data localize, monitoring metrics, overlay, Omen key
+
+* **About**: device info, sensor readings, help entry
 
 About OmenSuperHub
 =
@@ -40,6 +63,28 @@ These two projects were the primary inspiration for this work. The authors not o
 This project retrieves CPU and GPU data using [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
 This project implements the auto-start function by creating a scheduled task using [TaskScheduler](https://github.com/dahall/TaskScheduler).
+
+Build from Source
+=
+1. Install the .NET Framework 4.8 Developer Pack (or Visual Studio 2022) and NuGet
+
+2. Restore dependencies: `nuget restore packages.config -PackagesDirectory packages`
+
+3. Build Release for **x64**. `LibreHardwareMonitorLib` must be built for x64, otherwise CsWin32 will not generate the `SetupDi*` bindings:
+
+```powershell
+dotnet build OmenSuperHub.csproj -c Release -p:Platform=x64
+```
+
+You can also open `OmenSuperHub.sln` in Visual Studio and build `Release|x64`. `lib/System.Resources.Extensions.dll` is the reference required by the dotnet CLI build and is included in the repository.
+
+Syncing with Upstream
+=
+```bash
+git remote add upstream https://github.com/breadeding/OmenSuperHub.git
+git fetch upstream
+git merge upstream/master
+```
 
 ## Disclaimer
 

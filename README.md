@@ -1,18 +1,41 @@
 <div align="center">
   <img src="./Resources/1.png" width="150" alt="OmenSuperHub Logo">
-  <h1 align="center">OmenSuperHub</h1>
+  <h1 align="center">OmenSuperHub-GUI</h1>
 </div>
 
 <div align="center">
-  <a href="https://github.com/breadeding/OmenSuperHub/releases/latest"><img src="https://img.shields.io/github/release/breadeding/OmenSuperHub?label=latest&logo=github&style=for-the-badge" alt="GitHub Releases"></a>
-  <a href="https://github.com/breadeding/OmenSuperHub/stargazers"><img src="https://img.shields.io/github/stars/breadeding/OmenSuperHub.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
-  <a href="https://github.com/breadeding/OmenSuperHub/releases"><img src="https://img.shields.io/github/downloads/breadeding/OmenSuperHub/total.svg?logo=github&style=for-the-badge" alt="GitHub Releases"></a>
+  <a href="https://github.com/breadeding/OmenSuperHub/releases/latest"><img src="https://img.shields.io/github/release/breadeding/OmenSuperHub?label=upstream&logo=github&style=for-the-badge" alt="Upstream Release"></a>
+  <a href="https://github.com/Frankiesondesu/OmenSuperHub-GUI/stargazers"><img src="https://img.shields.io/github/stars/Frankiesondesu/OmenSuperHub-GUI.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
+  <a href="https://github.com/Frankiesondesu/OmenSuperHub-GUI/forks"><img src="https://img.shields.io/github/forks/Frankiesondesu/OmenSuperHub-GUI.svg?logo=github&style=for-the-badge" alt="GitHub forks"></a>
   <div><br></div>
 
-  **惠普暗影精灵笔记本第三方控制台**
+  **惠普暗影精灵笔记本第三方控制台 · 图形化控制中心分支**
+
+  <a href="https://github.com/breadeding/OmenSuperHub">Forked from breadeding/OmenSuperHub</a>
+  <div><br></div>
 
   简体中文 | [繁體中文](README.zh-TW.md) | [English](README.EN.md)
 </div>
+
+控制中心界面
+=
+本分支在原版 OmenSuperHub 的基础上新增了图形化控制中心：暗色主题、DPI 自适应、无边框窗口。原托盘菜单与全部原有功能保持不变，可以只用托盘菜单，也可以只用控制中心。
+
+入口：托盘右键菜单第一项「打开控制中心」，或以 `OmenSuperHub.exe --gui` 启动。窗口内 `Ctrl+1..7` 切换页面，`Esc` 关闭窗口（程序继续驻留托盘）。
+
+* **概览**：CPU / GPU 温度、功率、频率指标卡与实时曲线，预设快捷切换，风扇转速，硬件信息
+
+* **性能预设**：应用 / 重命名预设，自定义预设显示参数摘要
+
+* **风扇**：静音 / 降温 / 自定义曲线与曲线编辑，自动 / 最大 / 手动转速，响应速度，高温保护，反转除尘
+
+* **性能控制**：CPU 功率、AC Load Line、CPU 降压、IccMax、TGP / PPAB / dState / TPP、GPU 核心与显存超频、频率限制、最大帧率、DB 版本、显卡模式
+
+* **灯效**：键盘 / 灯条协议、亮度、分区颜色、动画效果，逐键 RGB
+
+* **设置**：语言、开机自启、托盘图标、数据本地化、硬件监控项、浮窗、Omen 键
+
+* **关于**：设备信息、传感器读数、帮助入口
 
 关于OmenSuperHub
 =
@@ -38,20 +61,6 @@ OmenSuperHub 实现了惠普暗夜精灵（HP OMEN）系列的控制软件 OGH �
 
 * 运行`OmenSuperHub清理脚本.bat`可清空OmenSuperHub的所有配置
 
-控制中心界面
-=
-本分支在原版基础上新增了图形化控制中心，入口为托盘菜单第一项「打开控制中心」，或以 `OmenSuperHub.exe --gui` 启动：
-
-* **概览**：CPU / GPU 温度、功率、频率实时曲线，预设快捷切换，风扇转速与硬件信息
-* **性能预设**：应用、重命名预设，自定义预设显示参数摘要
-* **风扇**：风扇曲线编辑，自动 / 最大 / 手动转速，响应速度，高温保护，反转除尘
-* **性能控制**：CPU 功率、AC Load Line、CPU 降压、IccMax、GPU 功耗与超频、DB 版本、显卡模式
-* **灯效**：键盘 / 灯条亮度、颜色、动画，逐键 RGB
-* **设置**：语言、开机自启、托盘图标、监控项、浮窗、Omen 键
-* **关于**：设备信息与传感器
-
-窗口内 `Ctrl+1..7` 切换页面，`Esc` 关闭窗口（程序继续驻留托盘）。
-
 链接
 =
 * **@GeographicCone**的 [OmenMon](https://github.com/OmenMon/OmenMon)
@@ -63,6 +72,28 @@ OmenSuperHub 实现了惠普暗夜精灵（HP OMEN）系列的控制软件 OGH �
 本项目通过 [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 获取CPU和GPU数据。
 
 本项目通过 [TaskScheduler](https://github.com/dahall/TaskScheduler) 创建任务计划程序实现自启功能。
+
+从源码构建
+=
+1. 安装 .NET Framework 4.8 开发包（或 Visual Studio 2022）与 NuGet
+
+2. 还原依赖：`nuget restore packages.config -PackagesDirectory packages`
+
+3. 以 **x64** 平台编译 Release。`LibreHardwareMonitorLib` 必须使用 x64 平台，否则 CsWin32 不会生成 `SetupDi*` 绑定：
+
+```powershell
+dotnet build OmenSuperHub.csproj -c Release -p:Platform=x64
+```
+
+也可以直接用 Visual Studio 打开 `OmenSuperHub.sln`，选择 `Release|x64` 生成。`lib/System.Resources.Extensions.dll` 是 dotnet CLI 构建所需的引用，已随仓库提供。
+
+同步上游更新
+=
+```bash
+git remote add upstream https://github.com/breadeding/OmenSuperHub.git
+git fetch upstream
+git merge upstream/master
+```
 
 免责声明
 =
