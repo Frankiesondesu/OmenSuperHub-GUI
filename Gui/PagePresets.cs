@@ -179,12 +179,7 @@ namespace OmenSuperHub {
         public override void RefreshData() { }
 
         private string GetBuiltInDesc(string key) {
-          switch (key) {
-            case "PresetExtreme": return Strings.PresetExtremeTooltip;
-            case "PresetGpuPriority": return Strings.PresetGpuPriorityTooltip;
-            case "PresetLightUse": return Strings.PresetLightUseTooltip;
-            default: return "";
-          }
+          return GetPresetTooltip(key);
         }
 
         private string BuildCustomSummary(string key) {

@@ -664,8 +664,75 @@ namespace OmenSuperHub {
       return resultSpeed;
     }
 
+    /// <summary>
+    /// 全部内置预设的 key。新增内置预设时只需在此处与 PresetOrder 中添加。
+    /// </summary>
+    static readonly string[] BuiltInPresetKeys = {
+      "PresetExtreme", "PresetGpuPriority", "PresetLightUse",
+      "PresetPowerSave", "PresetBalanced", "PresetPerformance"
+    };
+
     static bool IsBuiltInPreset(string presetKey) {
-      return presetKey == "PresetExtreme" || presetKey == "PresetGpuPriority" || presetKey == "PresetLightUse";
+      return presetKey != null && Array.IndexOf(BuiltInPresetKeys, presetKey) >= 0;
+    }
+
+    /// <summary>
+    /// 设置内置预设的默认字段值。集中定义，供 applyPresetLogic 与 RestoreConfig 共用，
+    /// 避免两处参数不一致（原先两处各自重复了一份 switch）。
+    /// 不读写注册表，不应用到硬件。
+    /// </summary>
+    static void ApplyBuiltInPresetDefaults(string presetKey) {
+      int targetPL1Perf = (platformSettings?.NbPL1UpperBoundPerformance > 0) ? platformSettings.NbPL1UpperBoundPerformance : 160;
+      int targetPL1Default = (platformSettings?.NbPL1UpperBoundDefault > 0) ? platformSettings.NbPL1UpperBoundDefault : 55;
+
+      fanTable = "cool"; fanControl = "auto"; tempSensitivity = "high";
+      tgpPower = "on"; ppabPower = "on"; dState = "normal";
+      gpuCoreOverclock = 120; gpuMemoryOverclock = 0;
+      gpuClock = 0; iccMax = "null"; acLoadline = "null";
+      cpuVoltageCore = "null"; cpuVoltageCache = "null";
+
+      switch (presetKey) {
+        case "PresetExtreme":
+          cpuPower = $"{targetPL1Perf} W";
+          tppPower = $"{targetPL1Perf} W";
+          gpuMemoryOverclock = 400;
+          maxFrameRate = 0;
+          break;
+        case "PresetGpuPriority":
+          cpuPower = $"{targetPL1Default} W";
+          tppPower = $"{targetPL1Perf} W";
+          maxFrameRate = 0;
+          break;
+        case "PresetLightUse":
+          fanTable = "silent";
+          cpuPower = $"{(int)(targetPL1Default * 0.6)} W";
+          tppPower = "null";
+          tgpPower = "off"; ppabPower = "off";
+          maxFrameRate = 60;
+          break;
+        case "PresetPowerSave":
+          fanTable = "silent";
+          tempSensitivity = "medium";
+          cpuPower = $"{(int)(targetPL1Default * 0.45)} W";
+          tppPower = "null";
+          tgpPower = "off"; ppabPower = "off";
+          dState = "low";
+          gpuCoreOverclock = 0; gpuMemoryOverclock = 0;
+          maxFrameRate = 30;
+          break;
+        case "PresetBalanced":
+          cpuPower = $"{targetPL1Default} W";
+          tppPower = $"{targetPL1Default} W";
+          gpuCoreOverclock = 0; gpuMemoryOverclock = 0;
+          maxFrameRate = 0;
+          break;
+        case "PresetPerformance":
+          cpuPower = $"{(int)(targetPL1Perf * 0.8)} W";
+          tppPower = $"{(int)(targetPL1Perf * 0.8)} W";
+          gpuCoreOverclock = 120; gpuMemoryOverclock = 200;
+          maxFrameRate = 0;
+          break;
+      }
     }
 
     static bool IsMonitorMetricConfig(string configName) {
@@ -925,7 +992,7 @@ namespace OmenSuperHub {
     /// </summary>
     static void LoadPresetFields(string presetKey) {
       try {
-        if (presetKey == "PresetExtreme" || presetKey == "PresetGpuPriority" || presetKey == "PresetLightUse") {
+        if (IsBuiltInPreset(presetKey)) {
           using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\OmenSuperHub")) {
             if (key == null) return;
             fanTable = (string)key.GetValue("FanTable", fanTable);
@@ -1043,7 +1110,7 @@ namespace OmenSuperHub {
               // Restore时已经判断过key
               if (key != null) {
                 // 硬件监控：内置预设从主键读取，自定义预设已由 LoadPresetFields 覆盖
-                if (currentPreset == "PresetExtreme" || currentPreset == "PresetGpuPriority" || currentPreset == "PresetLightUse") {
+                if (IsBuiltInPreset(currentPreset)) {
                   monitorCPU = Convert.ToBoolean(key.GetValue("MonitorCPU", true));
                   if (hasNVIDIAGpu)
                     monitorGPU = Convert.ToBoolean(key.GetValue("MonitorGPU", true));
@@ -1264,35 +1331,9 @@ namespace OmenSuperHub {
     static void applyPresetLogic(string targetPreset) {
       currentPreset = targetPreset;
 
-      if (targetPreset == "PresetExtreme" || targetPreset == "PresetGpuPriority" || targetPreset == "PresetLightUse") {
-        // 内置预设：先写入默认值，再走通用保存路径
-        int targetPL1Perf = (platformSettings?.NbPL1UpperBoundPerformance > 0) ? platformSettings.NbPL1UpperBoundPerformance : 160;
-        int targetPL1Default = (platformSettings?.NbPL1UpperBoundDefault > 0) ? platformSettings.NbPL1UpperBoundDefault : 55;
-
-        fanTable = "cool"; fanControl = "auto"; tempSensitivity = "high";
-        tgpPower = "on"; ppabPower = "on"; dState = "normal";
-        gpuCoreOverclock = 120; gpuMemoryOverclock = targetPreset == "PresetExtreme" ? 400 : 0;
-        gpuClock = 0; iccMax = "null"; acLoadline = "null";
-
-        switch (targetPreset) {
-          case "PresetExtreme":
-            cpuPower = $"{targetPL1Perf} W";
-            tppPower = $"{targetPL1Perf} W";
-            maxFrameRate = 0;
-            break;
-          case "PresetGpuPriority":
-            cpuPower = $"{targetPL1Default} W";
-            tppPower = $"{targetPL1Perf} W";
-            maxFrameRate = 0;
-            break;
-          case "PresetLightUse":
-            fanTable = "silent";
-            cpuPower = $"{(int)(targetPL1Default * 0.6)} W";
-            tppPower = "null";
-            tgpPower = "off"; ppabPower = "off";
-            maxFrameRate = 60;
-            break;
-        }
+      if (IsBuiltInPreset(targetPreset)) {
+        // 内置预设：写入集中定义的默认值，再走通用保存路径
+        ApplyBuiltInPresetDefaults(targetPreset);
       } else {
         // 自定义预设：从注册表读取
         LoadPresetFields(targetPreset);
@@ -1343,27 +1384,8 @@ namespace OmenSuperHub {
 
           // 内置预设：先按预设逻辑写入默认字段，再用注册表已保存的值覆盖
           // 自定义预设：直接从子键读取
-          if (currentPreset == "PresetExtreme" || currentPreset == "PresetGpuPriority" || currentPreset == "PresetLightUse") {
-            int targetPL1Perf = (platformSettings?.NbPL1UpperBoundPerformance > 0) ? platformSettings.NbPL1UpperBoundPerformance : 160;
-            int targetPL1Default = (platformSettings?.NbPL1UpperBoundDefault > 0) ? platformSettings.NbPL1UpperBoundDefault : 55;
-            fanTable = "cool"; fanControl = "auto"; tempSensitivity = "high";
-            tgpPower = "on"; ppabPower = "on"; dState = "normal";
-            gpuCoreOverclock = 120; gpuMemoryOverclock = currentPreset == "PresetExtreme" ? 400 : 0;
-            gpuClock = 0; iccMax = "null"; acLoadline = "null";
-            cpuVoltageCore = "null"; cpuVoltageCache = "null";
-            switch (currentPreset) {
-              case "PresetExtreme":
-                cpuPower = $"{targetPL1Perf} W"; tppPower = $"{targetPL1Perf} W"; maxFrameRate = 0;
-                break;
-              case "PresetGpuPriority":
-                cpuPower = $"{targetPL1Default} W"; tppPower = $"{targetPL1Perf} W"; maxFrameRate = 0;
-                break;
-              case "PresetLightUse":
-                fanTable = "silent";
-                cpuPower = $"{(int)(targetPL1Default * 0.6)} W"; tppPower = "null";
-                tgpPower = "off"; ppabPower = "off"; maxFrameRate = 60;
-                break;
-            }
+          if (IsBuiltInPreset(currentPreset)) {
+            ApplyBuiltInPresetDefaults(currentPreset);
             // 用注册表中已保存的值覆盖（上次修改过的字段会被保留）
             fanTable = (string)key.GetValue("FanTable", fanTable);
             fanControl = (string)key.GetValue("FanControl", fanControl);
@@ -1486,7 +1508,7 @@ namespace OmenSuperHub {
     /// 内置预设不需要单独子键，直接跳过。
     /// </summary>
     static void SavePresetToRegistry(string presetKey) {
-      if (presetKey == "PresetExtreme" || presetKey == "PresetGpuPriority" || presetKey == "PresetLightUse") return;
+      if (IsBuiltInPreset(presetKey)) return;
       try {
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey($@"Software\OmenSuperHub\{presetKey}")) {
           if (key == null) return;

@@ -190,15 +190,13 @@ namespace OmenSuperHub {
       presetsMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.PresetNote) { Enabled = false });
       if (isCPUPowerControlSupported) {
         presetsMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.PresetInternalNote) { Enabled = false });
-        var extremeItem = CreateMenuItem(Strings.PresetExtreme, "presetsGroup", (s, e) => applyPresetLogic("PresetExtreme"), currentPreset == "PresetExtreme", Strings.PresetExtremeTooltip);
-        extremeItem.Name = "PresetExtreme";
-        presetsMenu.DropDownItems.Add(extremeItem);
-        var gpuPriorityItem = CreateMenuItem(Strings.PresetGpuPriority, "presetsGroup", (s, e) => applyPresetLogic("PresetGpuPriority"), currentPreset == "PresetGpuPriority", Strings.PresetGpuPriorityTooltip);
-        gpuPriorityItem.Name = "PresetGpuPriority";
-        presetsMenu.DropDownItems.Add(gpuPriorityItem);
-        var lightUseItem = CreateMenuItem(Strings.PresetLightUse, "presetsGroup", (s, e) => applyPresetLogic("PresetLightUse"), currentPreset == "PresetLightUse", Strings.PresetLightUseTooltip);
-        lightUseItem.Name = "PresetLightUse";
-        presetsMenu.DropDownItems.Add(lightUseItem);
+        foreach (string builtInKey in BuiltInPresetKeys) {
+          var builtInItem = CreateMenuItem(GetPresetDisplayName(builtInKey), "presetsGroup",
+            (s, e) => applyPresetLogic(builtInKey), currentPreset == builtInKey,
+            GetPresetTooltip(builtInKey));
+          builtInItem.Name = builtInKey;
+          presetsMenu.DropDownItems.Add(builtInItem);
+        }
         presetsMenu.DropDownItems.Add(new ToolStripSeparator());
       }
 
@@ -258,7 +256,7 @@ namespace OmenSuperHub {
       menu.Items.Add(presetsMenu);
 
       menu.Items.Add(new ToolStripSeparator());
-      bool isBuiltInPreset = (currentPreset == "PresetExtreme" || currentPreset == "PresetGpuPriority" || currentPreset == "PresetLightUse");
+      bool isBuiltInPreset = IsBuiltInPreset(currentPreset);
 
       ToolStripMenuItem fanConfigMenu = new ToolStripMenuItem(Strings.FanConfig);
       fanConfigMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.FanCurveNote) { Enabled = false });

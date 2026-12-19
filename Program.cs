@@ -116,7 +116,7 @@ namespace OmenSuperHub {
     static int textSize = 40;
     static int countRestore = 0, gpuClock = 0, gpuCoreOverclock = -1, gpuMemoryOverclock = -1, maxFrameRate = -1, graphicsBoostClock = 0;
     static int alreadyRead = 0, alreadyReadCode = 1000;
-    static readonly string[] PresetOrder = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetCustom1", "PresetCustom2", "PresetCustom3", "PresetCustom4", "PresetCustom5", "PresetCustom6" };
+    static readonly string[] PresetOrder = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetPowerSave", "PresetBalanced", "PresetPerformance", "PresetCustom1", "PresetCustom2", "PresetCustom3", "PresetCustom4", "PresetCustom5", "PresetCustom6" };
     static string currentPreset = "PresetCustom1", presetCustom1Name = Strings.PresetCustom1, presetCustom2Name = Strings.PresetCustom2, presetCustom3Name = Strings.PresetCustom3,
       presetCustom4Name = Strings.PresetCustom4, presetCustom5Name = Strings.PresetCustom5, presetCustom6Name = Strings.PresetCustom6;
     static string fanTable = "cool", fanControl = "auto", tempSensitivity = "high", tppPower = "null", iccMax = "null", acLoadline = "null", cpuPower = "null", tgpPower = "on", ppabPower = "on", dState = "normal", autoStart = "off", customIcon = "original", floatingBar = "off", floatingBarLoc = "left", floatingBarScreen = "", omenKey = OmenKeyActions.Default, omenKeyAppPath = "", omenKeyAppName = "", omenKeyShortcut = "", omenKeyPresetCandidates = "", dataLocalize = "off", appLanguage = "zh-CN", autoFanProtect = "on";
@@ -1682,6 +1682,9 @@ namespace OmenSuperHub {
         case "PresetExtreme": return Strings.PresetExtreme;
         case "PresetGpuPriority": return Strings.PresetGpuPriority;
         case "PresetLightUse": return Strings.PresetLightUse;
+        case "PresetPowerSave": return Strings.PresetPowerSave;
+        case "PresetBalanced": return Strings.PresetBalanced;
+        case "PresetPerformance": return Strings.PresetPerformance;
         case "PresetCustom1": return presetCustom1Name;
         case "PresetCustom2": return presetCustom2Name;
         case "PresetCustom3": return presetCustom3Name;
@@ -1689,6 +1692,21 @@ namespace OmenSuperHub {
         case "PresetCustom5": return presetCustom5Name;
         case "PresetCustom6": return presetCustom6Name;
         default: return presetKey;
+      }
+    }
+
+    /// <summary>
+    /// 内置预设的提示文案，集中映射，供托盘菜单与 GUI 页面共用。
+    /// </summary>
+    static string GetPresetTooltip(string presetKey) {
+      switch (presetKey) {
+        case "PresetExtreme": return Strings.PresetExtremeTooltip;
+        case "PresetGpuPriority": return Strings.PresetGpuPriorityTooltip;
+        case "PresetLightUse": return Strings.PresetLightUseTooltip;
+        case "PresetPowerSave": return Strings.PresetPowerSaveTooltip;
+        case "PresetBalanced": return Strings.PresetBalancedTooltip;
+        case "PresetPerformance": return Strings.PresetPerformanceTooltip;
+        default: return "";
       }
     }
 

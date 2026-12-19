@@ -59,6 +59,9 @@
     public static string PresetExtreme => T("极致性能", "極致性能", "Extreme Performance");
     public static string PresetGpuPriority => T("GPU优先", "GPU優先", "GPU Priority");
     public static string PresetLightUse => T("轻度使用", "輕度使用", "Light Use");
+    public static string PresetPowerSave => T("省电模式", "省電模式", "Power Saver");
+    public static string PresetBalanced => T("均衡模式", "均衡模式", "Balanced");
+    public static string PresetPerformance => T("性能模式", "效能模式", "Performance");
     public static string PresetCustom1 => T("自定义预设1", "自定義預設1", "Custom 1");
     public static string PresetCustom2 => T("自定义预设2", "自定義預設2", "Custom 2");
     public static string PresetCustom3 => T("自定义预设3", "自定義預設3", "Custom 3");
@@ -98,6 +101,21 @@
         "降低整体功耗，适合需要安静的场景。",
         "降低整體功耗，適合需要安靜的場景。",
         "Reduces overall power consumption, making it suitable for environments requiring quiet operation."
+    );
+    public static string PresetPowerSaveTooltip => T(
+        "最低功耗与静音，限制 30 帧、关闭 GPU 超频，适合续航与安静办公。",
+        "最低功耗與靜音，限制 30 幀、關閉 GPU 超頻，適合續航與安靜辦公。",
+        "Lowest power and quietest: 30 FPS cap, no GPU overclock—ideal for battery life and quiet work."
+    );
+    public static string PresetBalancedTooltip => T(
+        "CPU 与 TPP 均维持在默认功耗，不超频，适合日常使用与均衡散热。",
+        "CPU 與 TPP 均維持在預設功耗，不超頻，適合日常使用與均衡散熱。",
+        "CPU and TPP stay at default power with no overclock—ideal for daily use and balanced thermals."
+    );
+    public static string PresetPerformanceTooltip => T(
+        "CPU 与 TPP 提升至约 80% 功率上限，GPU 适度超频，适合游戏负载。",
+        "CPU 與 TPP 提升至約 80% 功率上限，GPU 適度超頻，適合遊戲負載。",
+        "CPU and TPP raised to ~80% of the power limit with mild GPU overclock—ideal for gaming."
     );
 
     // ─────────────────────────────────────────────────────────────────────────

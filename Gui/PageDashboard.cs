@@ -114,7 +114,8 @@ namespace OmenSuperHub {
           _tempChart.SetBounds(Theme.S(PadX), Theme.S(140), Theme.S(halfW), Theme.S(250));
           _powerChart.SetBounds(Theme.S(PadX + halfW + gap), Theme.S(140), Theme.S(halfW), Theme.S(250));
 
-          int cardY = 404, cardH = 266;
+          // 预设按钮 3 列排布，12 个预设占 4 行；卡片高度需容纳 4 行按钮
+          int cardY = 404, cardH = 308;
           _presetCard.SetBounds(Theme.S(PadX), Theme.S(cardY), Theme.S(halfW), Theme.S(cardH));
           LayoutPresetCard(halfW, cardH);
 
@@ -291,12 +292,8 @@ namespace OmenSuperHub {
         }
 
         private string GetPresetDescription(string key) {
-          switch (key) {
-            case "PresetExtreme": return Strings.PresetExtremeTooltip;
-            case "PresetGpuPriority": return Strings.PresetGpuPriorityTooltip;
-            case "PresetLightUse": return Strings.PresetLightUseTooltip;
-            default: return Strings.DashPresetCustomDesc;
-          }
+          string tooltip = GetPresetTooltip(key);
+          return tooltip.Length > 0 ? tooltip : Strings.DashPresetCustomDesc;
         }
       }
     }

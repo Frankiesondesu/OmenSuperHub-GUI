@@ -251,14 +251,9 @@ namespace OmenSuperHub {
     static bool IsPresetAvailable(string presetKey) {
       if (presetKey != null && presetKey.StartsWith("PresetCustom", StringComparison.Ordinal))
         return true;
-      switch (presetKey) {
-        case "PresetExtreme":
-        case "PresetGpuPriority":
-        case "PresetLightUse":
-          return isCPUPowerControlSupported;
-        default:
-          return false;
-      }
+      if (IsBuiltInPreset(presetKey))
+        return isCPUPowerControlSupported;
+      return false;
     }
 
     static List<string> GetAvailablePresetKeys() {

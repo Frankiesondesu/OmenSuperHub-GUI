@@ -25,7 +25,7 @@ Entry: the first item in the tray context menu ("Open Control Center"), or launc
 
 * **Overview**: CPU / GPU temperature, power and frequency cards with live charts, quick preset switching, fan speeds, hardware info
 
-* **Presets**: 3 built-in + 6 custom presets; apply, rename, custom presets show a parameter summary
+* **Presets**: 6 built-in (Extreme Performance / GPU Priority / Light Use / Power Saver / Balanced / Performance) + 6 custom presets; apply, rename, custom presets show a parameter summary
 
 * **Fans**: silent / cool / custom curves with curve editor, auto / max / manual speed, response speed, high-temp protection, reverse dust cleaning
 
