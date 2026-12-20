@@ -531,24 +531,16 @@ namespace OmenSuperHub {
       AfterGuiChange();
     }
 
-    internal static void GuiSetFloatingDragMode(string mode) {
-      floatingDragMode = mode;
+    // 开启/关闭 Alt 拖动（设置页与托盘菜单共用）
+    internal static void GuiSetFloatingAltDrag(bool enabled) {
+      floatingAltDrag = enabled;
       FloatingForm form;
       lock (_floatingLock) form = floatingForm;
       if (form != null && !form.IsDisposed) {
-        try { form.SetDragMode(CurrentDragMode); } catch { }
+        try { form.SetAltDragEnabled(enabled); } catch { }
       }
-      SaveConfig("FloatingDragMode");
+      SaveConfig("FloatingAltDrag");
       AfterGuiChange();
-    }
-
-    // switch 模式下开启/关闭“允许拖动”
-    internal static void GuiSetFloatingSwitchDrag(bool enabled) {
-      FloatingForm form;
-      lock (_floatingLock) form = floatingForm;
-      if (form != null && !form.IsDisposed) {
-        try { form.SetSwitchDragEnabled(enabled); } catch { }
-      }
     }
 
     internal static void GuiSetFloatingScreen(string deviceName) {

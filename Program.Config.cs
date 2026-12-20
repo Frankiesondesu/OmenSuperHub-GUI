@@ -798,7 +798,7 @@ namespace OmenSuperHub {
               key.SetValue("FloatingBarLoc", floatingBarLoc);
               key.SetValue("FloatingBar", floatingBar);
               key.SetValue("FloatingBarScreen", floatingBarScreen);
-              key.SetValue("FloatingDragMode", floatingDragMode);
+              key.SetValue("FloatingAltDrag", floatingAltDrag);
               key.SetValue("FloatingPosX", floatingPosX);
               key.SetValue("FloatingPosY", floatingPosY);
               key.SetValue("DataLocalize", dataLocalize);
@@ -938,8 +938,8 @@ namespace OmenSuperHub {
                 case "FloatingBarScreen":
                   key.SetValue("FloatingBarScreen", floatingBarScreen);
                   break;
-                case "FloatingDragMode":
-                  key.SetValue("FloatingDragMode", floatingDragMode);
+                case "FloatingAltDrag":
+                  key.SetValue("FloatingAltDrag", floatingAltDrag);
                   break;
                 case "FloatingPos":
                   key.SetValue("FloatingPosX", floatingPosX);
@@ -1484,7 +1484,7 @@ namespace OmenSuperHub {
           floatingBarLoc = (string)key.GetValue("FloatingBarLoc", "left");
           floatingPosX = (int)key.GetValue("FloatingPosX", -1);
           floatingPosY = (int)key.GetValue("FloatingPosY", -1);
-          floatingDragMode = (string)key.GetValue("FloatingDragMode", "direct");
+          floatingAltDrag = Convert.ToBoolean(key.GetValue("FloatingAltDrag", false));
           string locCheck = floatingBarLoc == "left" ? Strings.FloatingLocLeft
                           : (floatingBarLoc == "right" ? Strings.FloatingLocRight : null);
           UpdateCheckedState("floatingBarLocGroup", locCheck);

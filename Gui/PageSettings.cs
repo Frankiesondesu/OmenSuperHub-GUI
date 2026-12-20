@@ -10,7 +10,8 @@ namespace OmenSuperHub {
     internal sealed partial class MainForm {
       private sealed class PageSettings : PageBase {
         private Card _generalCard, _monitorCard, _overlayCard, _omenKeyCard;
-        private SegmentedControl _langSeg, _iconSeg, _refreshSeg, _tempSeg, _overlayLocSeg, _overlayScreenSeg, _overlayDragModeSeg, _omenActionSeg;
+        private SegmentedControl _langSeg, _iconSeg, _refreshSeg, _tempSeg, _overlayLocSeg, _overlayScreenSeg, _omenActionSeg;
+        private ToggleSwitch _altDragToggle;
         private ToggleSwitch _autoStartToggle, _localizeToggle;
         private ToggleSwitch _cpuMonToggle, _gpuMonToggle, _fanMonToggle;
         private readonly ToggleSwitch[] _metricToggles = new ToggleSwitch[6];
@@ -201,16 +202,13 @@ namespace OmenSuperHub {
           };
           _overlayCard.Controls.Add(_overlayScreenSeg);
 
-          AddCardLabel(_overlayCard, Strings.FloatingDragMode, 12f, Theme.Text, "lblOvDragMode");
-          _overlayDragModeSeg = new SegmentedControl { BackColor = Theme.Card };
-          _overlayDragModeSeg.Items = new[] { Strings.FloatingDragDirect, Strings.FloatingDragAlt, Strings.FloatingDragSwitch };
-          _overlayDragModeSeg.SelectedIndexChanged += (s, e) => {
+          AddCardLabel(_overlayCard, Strings.FloatingDragAlt, 12f, Theme.Text, "lblOvAltDrag");
+          _altDragToggle = new ToggleSwitch { BackColor = Theme.Card };
+          _altDragToggle.CheckedChanged += (s, e) => {
             if (_syncing) return;
-            string[] modes = { "direct", "alt", "switch" };
-            int idx = _overlayDragModeSeg.SelectedIndex;
-            if (idx >= 0 && idx < modes.Length) GuiSetFloatingDragMode(modes[idx]);
+            GuiSetFloatingAltDrag(_altDragToggle.Checked);
           };
-          _overlayCard.Controls.Add(_overlayDragModeSeg);
+          _overlayCard.Controls.Add(_altDragToggle);
         }
 
         private void BuildOmenKey() {
@@ -355,7 +353,7 @@ namespace OmenSuperHub {
           LayoutRow(_overlayCard, "lblOvSize", _overlaySizeSlider, 88, 170, 380);
           LayoutRow(_overlayCard, "lblOvLoc", _overlayLocSeg, 132, 170, 300);
           LayoutRow(_overlayCard, "lblOvScreen", _overlayScreenSeg, 176, 170, 420);
-          LayoutRow(_overlayCard, "lblOvDragMode", _overlayDragModeSeg, 220, 170, 460);
+          LayoutRow(_overlayCard, "lblOvAltDrag", _altDragToggle, 220, 170, 80);
         }
 
         private void LayoutOmenKey(int w) {
@@ -433,9 +431,7 @@ namespace OmenSuperHub {
               }
             }
             _overlayScreenSeg.SetSelectedSilent(screenIdx);
-            string[] dragModes = { "direct", "alt", "switch" };
-            int dragIdx = Array.IndexOf(dragModes, floatingDragMode);
-            _overlayDragModeSeg.SetSelectedSilent(dragIdx < 0 ? 0 : dragIdx);
+            _altDragToggle.SetCheckedSilent(floatingAltDrag);
 
             string[] actions = { OmenKeyActions.Default, OmenKeyActions.Overlay, OmenKeyActions.Preset, OmenKeyActions.App, OmenKeyActions.Shortcut, OmenKeyActions.None };
             int actionIdx = Array.IndexOf(actions, omenKey);

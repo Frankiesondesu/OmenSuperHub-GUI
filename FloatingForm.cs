@@ -12,10 +12,8 @@ namespace OmenSuperHub {
 
     private PictureBox displayPictureBox;
 
-    // ── 拖动支持 ───────────────────────────────────────────────────────────
-    public enum DragMode { Direct, Alt, Switch }
-    private DragMode _dragMode;
-    private bool _switchDragEnabled;      // switch 模式下由用户开启的可拖状态
+    // ── 拖动支持（仅 Alt 拖动，须在设置里开启）──────────────────────────────
+    private bool _altDragEnabled;         // 由设置开关控制；关闭时不安装钩子、窗口穿透
     private bool _dragging;
     private Point _dragStartMouse;        // 屏幕坐标
     private Point _dragStartForm;
@@ -23,8 +21,6 @@ namespace OmenSuperHub {
     private readonly Screen _anchorScreen;
     /// <summary>拖动结束时回调，参数为最终屏幕坐标，供宿主持久化。</summary>
     public Action<Point> PositionChanged;
-    /// <summary>切换可拖状态时回调，供宿主刷新“穿透/可点”窗口样式。</summary>
-    internal Action<bool> DragStateChanged;
 
     private sealed class DisplayLine {
       public string Title;
@@ -34,7 +30,7 @@ namespace OmenSuperHub {
     }
 
     public FloatingForm(string text, int textSize, string loc, Screen screen,
-                        DragMode dragMode, Point? customPos, Action<Point> positionChanged) {
+                        bool altDragEnabled, Point? customPos, Action<Point> positionChanged) {
       this.FormBorderStyle = FormBorderStyle.None;
       this.TopMost = true;
       this.ShowInTaskbar = false;
@@ -42,14 +38,14 @@ namespace OmenSuperHub {
 
       _anchorLoc = loc;
       _anchorScreen = screen;
-      _dragMode = dragMode;
+      _altDragEnabled = altDragEnabled;
       PositionChanged = positionChanged;
 
       displayPictureBox = new PictureBox();
       displayPictureBox.BackColor = Color.Transparent;
       displayPictureBox.SizeMode = PictureBoxSizeMode.AutoSize;
       this.Controls.Add(displayPictureBox);
-      this.HandleCreated += (s, e) => RenderCurrentImage();
+      this.HandleCreated += (s, e) => { RenderCurrentImage(); if (_altDragEnabled) InstallAltHook(); };
 
       ApplySupersampling(text, textSize, screen);
       AdjustFormSize();
@@ -57,18 +53,6 @@ namespace OmenSuperHub {
         SetCustomPosition(customPos.Value, screen);
       else
         SetAnchoredPosition(loc, screen);
-
-      ApplyDragStyle();
-      WireDragEvents();
-    }
-
-    /// <summary>当前是否应接收鼠标（可拖）：direct 恒可拖；switch 看开关；alt 靠全局钩子，窗口本身始终穿透。</summary>
-    private bool IsMouseInteractive {
-      get {
-        if (_dragMode == DragMode.Direct) return true;
-        if (_dragMode == DragMode.Switch) return _switchDragEnabled;
-        return false; // Alt 模式窗口保持穿透，由全局钩子驱动
-      }
     }
 
     private void ApplySupersampling(string text, int textSize, Screen screen) {
@@ -236,41 +220,19 @@ namespace OmenSuperHub {
     protected override CreateParams CreateParams {
       get {
         CreateParams cp = base.CreateParams;
-        cp.ExStyle |= WS_EX_LAYERED | WS_EX_NOACTIVATE;
-        // 仅当窗口应接收鼠标时才去掉穿透；Alt 模式窗口始终穿透，靠全局钩子驱动
-        if (!IsMouseInteractive) cp.ExStyle |= WS_EX_TRANSPARENT;
+        // 浮窗始终鼠标穿透，只靠 Alt + 全局钩子驱动拖动
+        cp.ExStyle |= WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
         return cp;
       }
     }
 
-    /// <summary>运行时切换鼠标穿透样式（CreateParams 只在句柄创建时生效，之后要用 SetWindowLong）。</summary>
-    private void ApplyDragStyle() {
-      if (!IsHandleCreated) return;
-      IntPtr hwnd = this.Handle;
-      int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
-      if (IsMouseInteractive)
-        exStyle &= ~WS_EX_TRANSPARENT;
-      else
-        exStyle |= WS_EX_TRANSPARENT;
-      SetWindowLong(hwnd, GWL_EXSTYLE, exStyle);
-      DragStateChanged?.Invoke(IsMouseInteractive);
-    }
-
-    /// <summary>由宿主在 switch 模式切换“允许拖动”开关时调用。</summary>
-    public void SetSwitchDragEnabled(bool enabled) {
-      if (_dragMode != DragMode.Switch) return;
-      _switchDragEnabled = enabled;
+    /// <summary>由设置开关控制是否允许 Alt 拖动：开启时装钩子，关闭时卸载。</summary>
+    public void SetAltDragEnabled(bool enabled) {
+      if (_altDragEnabled == enabled) return;
+      _altDragEnabled = enabled;
       if (!enabled && _dragging) _dragging = false;
-      ApplyDragStyle();
-    }
-
-    /// <summary>由宿主切换拖动模式（构造后变更）。</summary>
-    public void SetDragMode(DragMode mode) {
-      _dragMode = mode;
-      _switchDragEnabled = false;
-      _dragging = false;
-      if (mode == DragMode.Alt) InstallAltHook(); else UninstallAltHook();
-      ApplyDragStyle();
+      if (enabled) { if (IsHandleCreated) InstallAltHook(); }
+      else UninstallAltHook();
     }
 
     // ── Alt 模式：低级鼠标钩子 ──────────────────────────────────────────────
@@ -292,7 +254,7 @@ namespace OmenSuperHub {
     }
 
     private IntPtr AltHookProc(int nCode, IntPtr wParam, IntPtr lParam) {
-      if (nCode >= 0 && _dragMode == DragMode.Alt && IsHandleCreated &&
+      if (nCode >= 0 && _altDragEnabled && IsHandleCreated &&
           (GetAsyncKeyState(VK_MENU) & 0x8000) != 0) {
         int msg = wParam.ToInt32();
         int x = Marshal.ReadInt32(lParam, 0);
@@ -376,32 +338,6 @@ namespace OmenSuperHub {
       return Math.Max(min, Math.Min(value, max));
     }
 
-    // ── 鼠标拖动 ───────────────────────────────────────────────────────────
-    private void WireDragEvents() {
-      // direct / switch 模式：窗口自身接收鼠标消息来拖动
-      this.MouseDown += (s, e) => {
-        if (e.Button != MouseButtons.Left || !IsMouseInteractive) return;
-        _dragging = true;
-        _dragStartMouse = Control.MousePosition;
-        _dragStartForm = this.Location;
-      };
-      this.MouseMove += (s, e) => {
-        if (!_dragging || !IsMouseInteractive) return;
-        Point cur = Control.MousePosition;
-        int dx = cur.X - _dragStartMouse.X;
-        int dy = cur.Y - _dragStartMouse.Y;
-        var wa = (_anchorScreen ?? Screen.PrimaryScreen).WorkingArea;
-        int nx = Clamp(_dragStartForm.X + dx, wa.Left, wa.Right - this.Width);
-        int ny = Clamp(_dragStartForm.Y + dy, wa.Top, wa.Bottom - this.Height);
-        this.Location = new Point(nx, ny);
-      };
-      this.MouseUp += (s, e) => {
-        if (e.Button != MouseButtons.Left || !_dragging) return;
-        _dragging = false;
-        PositionChanged?.Invoke(this.Location);
-      };
-    }
-
     protected override void Dispose(bool disposing) {
       if (disposing) UninstallAltHook();
       base.Dispose(disposing);
@@ -447,7 +383,6 @@ namespace OmenSuperHub {
     private const int  ULW_ALPHA         = 0x02;
     private const byte AC_SRC_OVER       = 0x00;
     private const byte AC_SRC_ALPHA      = 0x01;
-    private const int  GWL_EXSTYLE       = -20;
     private const int  WH_MOUSE_LL       = 14;
     private const int  VK_MENU           = 0x12;
     private const int  WM_LBUTTONDOWN    = 0x0201;
@@ -469,8 +404,6 @@ namespace OmenSuperHub {
 
     // ── P/Invoke ─────────────────────────────────────────────────────────
     [DllImport("user32.dll")] static extern bool   UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref NativePoint pptDst, ref NativeSize psize, IntPtr hdcSrc, ref NativePoint pptSrc, uint crKey, ref BLENDFUNCTION pblend, uint dwFlags);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLong")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
     [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int idHook, NativeCallBack lpfn, IntPtr hMod, uint dwThreadId);
     [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hhk);
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);

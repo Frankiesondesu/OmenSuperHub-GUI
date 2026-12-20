@@ -930,6 +930,12 @@ namespace OmenSuperHub {
     private int _contentHeight;
     private int _scrollY;
     private const int ScrollbarArea = 10;
+    private const float ThumbWidth = 5f;
+    private const float ThumbMinHeight = 40f;
+    private bool _thumbDragging;
+    private float _dragStartY;      // 按下时鼠标逻辑 Y（未缩放）
+    private float _dragStartThumbTop; // 按下时滑块顶部逻辑 Y
+    private int _dragStartScroll;
 
     public ScrollPage() {
       SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -941,6 +947,10 @@ namespace OmenSuperHub {
       Controls.Add(Content);
       MouseWheel += OnWheel;
       Content.MouseWheel += OnWheel;
+      MouseDown += OnScrollbarMouseDown;
+      MouseMove += OnScrollbarMouseMove;
+      MouseUp += OnScrollbarMouseUp;
+      MouseLeave += (s, e) => { if (!_thumbDragging) Cursor = Cursors.Default; };
     }
 
     public int ViewWidth { get { return Math.Max(100, (int)Math.Round(ClientSize.Width / Theme.Scale) - ScrollbarArea); } }
@@ -975,6 +985,67 @@ namespace OmenSuperHub {
       _scrollY -= Math.Sign(e.Delta) * 70;
       ClampScroll();
       ApplyScroll();
+    }
+
+    // ── 侧边滚动条交互 ─────────────────────────────────────────────────────
+    // e.Location 是实际像素；滚动条几何用逻辑坐标（未乘缩放），比较时统一换算。
+    private float ViewW { get { return ClientSize.Width / Theme.Scale; } }
+    private float ViewH { get { return ClientSize.Height / Theme.Scale; } }
+    private float ThumbHeight { get { return Math.Max(ThumbMinHeight, ViewH * ViewH / Math.Max(1f, _contentHeight)); } }
+    private float ThumbTop {
+      get {
+        int max = MaxScroll;
+        return max <= 0 ? 0 : (ViewH - ThumbHeight) * (_scrollY / (float)max);
+      }
+    }
+    // 滚动条热区：右侧 ScrollbarArea 宽度，从 x = ViewW - ScrollbarArea 起
+    private bool IsInScrollbar(float lx) { return lx >= ViewW - ScrollbarArea && lx <= ViewW; }
+
+    private void OnScrollbarMouseDown(object sender, MouseEventArgs e) {
+      int max = MaxScroll;
+      if (max <= 0 || e.Button != MouseButtons.Left) return;
+      float lx = e.Location.X / Theme.Scale;
+      float ly = e.Location.Y / Theme.Scale;
+      if (!IsInScrollbar(lx)) return;
+
+      float thumbTop = ThumbTop, thumbH = ThumbHeight;
+      if (ly >= thumbTop && ly <= thumbTop + thumbH) {
+        // 命中滑块：记录按下位置、滑块顶部与当前滚动值
+        _thumbDragging = true;
+        _dragStartY = ly;
+        _dragStartThumbTop = thumbTop;
+        _dragStartScroll = _scrollY;
+        Capture = true;
+        Cursor = Cursors.Hand;
+      } else {
+        // 点击轨道：按点击位置跳转一页
+        int dir = ly < thumbTop ? -1 : 1;
+        _scrollY += dir * (int)Math.Max(1, ViewH - thumbH);
+        ClampScroll();
+        ApplyScroll();
+      }
+    }
+
+    private void OnScrollbarMouseMove(object sender, MouseEventArgs e) {
+      int max = MaxScroll;
+      float lx = e.Location.X / Theme.Scale;
+      float ly = e.Location.Y / Theme.Scale;
+      if (_thumbDragging) {
+        float trackSpan = Math.Max(1f, ViewH - ThumbHeight);
+        float newThumbTop = _dragStartThumbTop + (ly - _dragStartY);
+        _scrollY = (int)Math.Round(newThumbTop / trackSpan * max);
+        ClampScroll();
+        ApplyScroll();
+      } else if (max > 0) {
+        Cursor = IsInScrollbar(lx) ? Cursors.Hand : Cursors.Default;
+      }
+    }
+
+    private void OnScrollbarMouseUp(object sender, MouseEventArgs e) {
+      if (e.Button != MouseButtons.Left || !_thumbDragging) return;
+      _thumbDragging = false;
+      Capture = false;
+      Cursor = Cursors.Default;
     }
 
     public void HookWheel() {
@@ -1015,10 +1086,10 @@ namespace OmenSuperHub {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(Theme.Scale, Theme.Scale);
-        float w = ClientSize.Width / Theme.Scale, h = ClientSize.Height / Theme.Scale;
-        float thumbH = Math.Max(40f, h * h / _contentHeight);
-        float thumbY = (h - thumbH) * (_scrollY / (float)max);
-        Theme.FillRound(g, Color.FromArgb(78, 84, 104), new RectangleF(w - 8f, thumbY, 5f, thumbH), 2.5f);
+        float w = ClientSize.Width / Theme.Scale;
+        // 拖动时高亮滑块
+        Color thumbColor = _thumbDragging ? Color.FromArgb(120, 130, 160) : Color.FromArgb(78, 84, 104);
+        Theme.FillRound(g, thumbColor, new RectangleF(w - 8f, ThumbTop, ThumbWidth, ThumbHeight), 2.5f);
       }
     }
   }

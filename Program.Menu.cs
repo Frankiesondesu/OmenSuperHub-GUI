@@ -1231,35 +1231,17 @@ namespace OmenSuperHub {
       floatingBarMenu.DropDownOpening += (s, e) => { customLocItem.Checked = floatingBarLoc == "custom"; };
       floatingBarMenu.DropDownItems.Add(new ToolStripSeparator());
 
-      // ---- 拖动方式 ----
-      ToolStripMenuItem dragModeMenu = new ToolStripMenuItem(Strings.FloatingDragMode);
-      dragModeMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.FloatingDragTip) { Enabled = false });
-      dragModeMenu.DropDownItems.Add(new ToolStripSeparator());
-      dragModeMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingDragDirect, "floatingDragModeGroup", (s, e) => {
-        GuiSetFloatingDragMode("direct");
-      }, floatingDragMode == "direct"));
-      dragModeMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingDragAlt, "floatingDragModeGroup", (s, e) => {
-        GuiSetFloatingDragMode("alt");
-      }, floatingDragMode == "alt"));
-      dragModeMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingDragSwitch, "floatingDragModeGroup", (s, e) => {
-        GuiSetFloatingDragMode("switch");
-      }, floatingDragMode == "switch"));
-      // switch 模式下动态显示“开启/关闭拖动”
-      bool switchDragEnabled = false;
-      ToolStripMenuItem switchDragItem = new ToolStripMenuItem(Strings.FloatingDragSwitchOn);
-      switchDragItem.Visible = false;
-      switchDragItem.Click += (s, e) => {
-        switchDragEnabled = !switchDragEnabled;
-        GuiSetFloatingSwitchDrag(switchDragEnabled);
+      // ---- Alt 拖动开关（需开启后按住 Alt 才能拖动浮窗）----
+      ToolStripMenuItem altDragItem = new ToolStripMenuItem(Strings.FloatingDragAlt) {
+        Checked = floatingAltDrag,
+        ToolTipText = Strings.FloatingDragTip
       };
-      dragModeMenu.DropDownOpening += (s, e) => {
-        switchDragItem.Visible = floatingDragMode == "switch";
-        if (floatingDragMode != "switch") switchDragEnabled = false;
-        switchDragItem.Text = switchDragEnabled ? Strings.FloatingDragSwitchOff : Strings.FloatingDragSwitchOn;
+      altDragItem.Click += (s, e) => {
+        GuiSetFloatingAltDrag(!floatingAltDrag);
+        altDragItem.Checked = floatingAltDrag;
       };
-      dragModeMenu.DropDownItems.Add(new ToolStripSeparator());
-      dragModeMenu.DropDownItems.Add(switchDragItem);
-      floatingBarMenu.DropDownItems.Add(dragModeMenu);
+      floatingBarMenu.DropDownOpening += (s, e) => { altDragItem.Checked = floatingAltDrag; };
+      floatingBarMenu.DropDownItems.Add(altDragItem);
       floatingBarMenu.DropDownItems.Add(new ToolStripSeparator());
 
       // ---- 显示器选择 ----

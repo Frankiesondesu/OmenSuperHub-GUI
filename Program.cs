@@ -114,8 +114,8 @@ namespace OmenSuperHub {
     static int DBVersion = 2, countDB = 0, countDBInit = 10, tryTimes = 0, maxRetry = 5, CPULimitDB = 20;
     static ToolStripMenuItem performanceControlMenu;
     static int textSize = 40;
-    // 浮窗拖动：模式 direct(直接拖)/alt(按住Alt拖)/switch(开关模式)，以及自定义坐标
-    static string floatingDragMode = "direct";
+    // 浮窗拖动：仅 Alt 拖动，需在设置里开启；以及自定义坐标
+    static bool floatingAltDrag = false;
     static int floatingPosX = -1, floatingPosY = -1; // -1 表示未设置自定义坐标，走锚点
     static int countRestore = 0, gpuClock = 0, gpuCoreOverclock = -1, gpuMemoryOverclock = -1, maxFrameRate = -1, graphicsBoostClock = 0;
     static int alreadyRead = 0, alreadyReadCode = 1000;
@@ -1583,15 +1583,6 @@ namespace OmenSuperHub {
 
     static readonly object _floatingLock = new object();
 
-    // 拖动模式字符串 <-> 枚举
-    static FloatingForm.DragMode CurrentDragMode {
-      get {
-        if (floatingDragMode == "alt") return FloatingForm.DragMode.Alt;
-        if (floatingDragMode == "switch") return FloatingForm.DragMode.Switch;
-        return FloatingForm.DragMode.Direct;
-      }
-    }
-
     // 显示浮窗
     static void ShowFloatingForm() {
       lock (_floatingLock) {
@@ -1599,7 +1590,7 @@ namespace OmenSuperHub {
           Point? customPos = (floatingBarLoc == "custom" && floatingPosX >= 0 && floatingPosY >= 0)
             ? new Point(floatingPosX, floatingPosY) : (Point?)null;
           floatingForm = new FloatingForm(monitorText(), textSize, floatingBarLoc,
-            GetFloatingScreen(), CurrentDragMode, customPos, OnFloatingPositionChanged);
+            GetFloatingScreen(), floatingAltDrag, customPos, OnFloatingPositionChanged);
           floatingForm.Show();
         } else {
           floatingForm.BringToFront();
