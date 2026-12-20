@@ -434,7 +434,9 @@ namespace OmenSuperHub {
         }
       }
       ToolStripMenuItem graphicsModeControlMenu = null;
-      if (hasNVIDIAGpu) {
+      // 显卡模式切换走 BIOS WMI，不依赖当前是否检测到独显：
+      // UMA（集显）模式下独显被屏蔽时也必须保留入口，否则无法切回混合/独显。
+      {
         byte supportedGfxModes = GetSupportedGfxModes();
 
         if (supportedGfxModes != 0) {
@@ -492,17 +494,15 @@ namespace OmenSuperHub {
       if (graphicsModeControlMenu != null) {
         performanceControlMenu.DropDownItems.Add(graphicsModeControlMenu);
         graphicsModeControlMenu.DropDownOpening += (s, e) => {
-          if (hasNVIDIAGpu) {
-            var nvMode = GetGfxMode();
-            string chk;
-            switch (nvMode) {
-              case GraphicsSwitcherMode.Discrete: chk = "Discrete"; break;
-              case GraphicsSwitcherMode.Optimus: chk = "NVIDIA Advanced Optimus"; break;
-              case GraphicsSwitcherMode.UMAMode: chk = "UMA"; break;
-              default: chk = "Hybrid"; break;
-            }
-            UpdateCheckedState("graphicsModeGroup", chk);
+          var nvMode = GetGfxMode();
+          string chk;
+          switch (nvMode) {
+            case GraphicsSwitcherMode.Discrete: chk = "Discrete"; break;
+            case GraphicsSwitcherMode.Optimus: chk = "NVIDIA Advanced Optimus"; break;
+            case GraphicsSwitcherMode.UMAMode: chk = "UMA"; break;
+            default: chk = "Hybrid"; break;
           }
+          UpdateCheckedState("graphicsModeGroup", chk);
         };
       }
       if (hasNVIDIAGpu) {

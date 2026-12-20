@@ -514,7 +514,9 @@ namespace OmenSuperHub {
             y += 124 + gap;
           }
 
-          bool hasGfx = hasNVIDIAGpu && GetSupportedGfxModes() != 0;
+          // 显卡模式切换走 BIOS WMI，不依赖当前是否检测到独显；
+          // 集显（UMA）模式下独显被 BIOS 屏蔽时也必须保留入口，否则无法切回混合/独显。
+          bool hasGfx = GetSupportedGfxModes() != 0;
           _gfxCard.Visible = hasGfx;
           if (hasGfx) {
             int h = 236;
@@ -622,11 +624,12 @@ namespace OmenSuperHub {
         public override void OnActivated() {
           if (CpuVoltageService.IsIntelCpu() && !cpuVoltageProbeStarted) StartCpuVoltageProbe();
           if (IccMaxService.IsIntelPlatform() && !IccMaxService.XtuProbed && !iccMaxProbingUi) StartIccMaxProbe();
+          // 显卡模式切换走 BIOS WMI，不依赖 hasNVIDIAGpu；UMA 模式下也必须初始化选项
+          if (!_gfxInit && GetSupportedGfxModes() != 0) {
+            _gfxInit = true;
+            InitGfxSegments();
+          }
           if (hasNVIDIAGpu) {
-            if (!_gfxInit) {
-              _gfxInit = true;
-              InitGfxSegments();
-            }
             if (nvidiaApiAvailable) {
               if (frameRateMap == null || frameRateMap.Count == 0) InitFrameRateMap();
               if (frameRateMap != null && frameRateMap.Count > 0) {
@@ -886,15 +889,15 @@ namespace OmenSuperHub {
                 if (maxFrameRate >= 0) _fpsSlider.Value = FrameRateToIndex(maxFrameRate);
                 else _fpsSlider.Value = 0;
               }
-              // 显卡模式
-              if (_gfxInit && _gfxModes.Count > 0) {
-                int idx = _gfxModes.IndexOf(NvGraphicsMode);
-                if (idx < 0) {
-                  var cur = GetGfxMode();
-                  idx = _gfxModes.IndexOf(cur);
-                }
-                _gfxSeg.SetSelectedSilent(idx);
+            }
+            // 显卡模式（走 BIOS WMI，独立于 hasNVIDIAGpu：UMA 模式下也要能正确显示当前模式）
+            if (_gfxInit && _gfxModes.Count > 0) {
+              int idx = _gfxModes.IndexOf(NvGraphicsMode);
+              if (idx < 0) {
+                var cur = GetGfxMode();
+                idx = _gfxModes.IndexOf(cur);
               }
+              _gfxSeg.SetSelectedSilent(idx);
             }
           } finally {
             _syncing = false;
