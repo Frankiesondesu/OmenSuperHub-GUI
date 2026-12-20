@@ -132,6 +132,7 @@
     public static string FanCurveNote => T("💡 右键打开编辑窗口", "💡 右鍵開啟編輯視窗", "💡 Right-click to open the editor");
     public static string FanSilentMode => T("安静模式", "安靜模式", "Silent Mode");
     public static string FanCoolMode => T("降温模式", "降溫模式", "Cool Mode");
+    public static string FanBalancedMode => T("均衡模式", "均衡模式", "Balanced Mode");
     public static string FanCustomMode => T("自定义", "自訂", "Custom");
     public static string FanSilentTooltip => T(
         "左键应用安静模式；右键编辑 silent.txt 风扇曲线。",
@@ -141,6 +142,10 @@
         "左键应用降温模式；右键编辑 cool.txt 风扇曲线。",
         "左鍵套用降溫模式；右鍵編輯 cool.txt 風扇曲線。",
         "Left-click to apply Cool mode; right-click to edit cool.txt fan curve.");
+    public static string FanBalancedTooltip => T(
+        "左键应用均衡模式；右键编辑 balanced.txt 风扇曲线。",
+        "左鍵套用均衡模式；右鍵編輯 balanced.txt 風扇曲線。",
+        "Left-click to apply Balanced mode; right-click to edit balanced.txt fan curve.");
     public static string FanCustomTooltip => T(
         "左键应用 custom.txt；右键编辑 custom.txt 风扇曲线。",
         "左鍵套用 custom.txt；右鍵編輯 custom.txt 風扇曲線。",
@@ -851,9 +856,9 @@
       "風扇反轉吹出灰塵，過程中噪音較大，可隨時點擊停止。",
       "Fans spin in reverse to blow out dust. It is noisy; you can stop at any time.");
     public static string FansNote => T(
-      "提示：曲线文件（silent.txt / cool.txt / custom.txt）保存在程序所在目录，也可以在托盘菜单中右键风扇曲线进行编辑。",
-      "提示：曲線檔案（silent.txt / cool.txt / custom.txt）儲存在程式所在目錄，也可以在托盤選單中右鍵風扇曲線進行編輯。",
-      "Tip: curve files (silent.txt / cool.txt / custom.txt) live next to the executable. You can also right-click fan curves in the tray menu to edit them.");
+      "提示：曲线文件（silent.txt / cool.txt / balanced.txt / custom.txt）保存在程序所在目录，也可以在托盘菜单中右键风扇曲线进行编辑。",
+      "提示：曲線檔案（silent.txt / cool.txt / balanced.txt / custom.txt）儲存在程式所在目錄，也可以在托盤選單中右鍵風扇曲線進行編輯。",
+      "Tip: curve files (silent.txt / cool.txt / balanced.txt / custom.txt) live next to the executable. You can also right-click fan curves in the tray menu to edit them.");
 
     // 性能控制
     public static string PerfSubtitle => T("CPU / GPU 功耗、频率与显卡模式", "CPU / GPU 功耗、頻率與顯示卡模式", "CPU/GPU power, clocks and graphics mode");

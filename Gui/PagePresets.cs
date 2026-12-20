@@ -193,7 +193,9 @@ namespace OmenSuperHub {
               int core = (int)k.GetValue("GpuCoreOverclock", -1);
               int mem = (int)k.GetValue("GpuMemoryOverclock", -1);
               string cpuText = cpu == "null" ? Strings.NotSet : cpu;
-              string fanText = fanTable.Contains("silent") ? Strings.FanSilentMode : (fanTable.Contains("custom") ? Strings.FanCustomMode : Strings.FanCoolMode);
+              string fanText = fanTable.Contains("silent") ? Strings.FanSilentMode :
+                               fanTable.Contains("balanced") ? Strings.FanBalancedMode :
+                               (fanTable.Contains("custom") ? Strings.FanCustomMode : Strings.FanCoolMode);
               string fanCtrlText = fanControl == "auto" ? Strings.FanAuto : (fanControl.Contains("max") ? Strings.FanMax : fanControl);
               string gpuText = (core >= 0 ? "+" + core + "MHz" : "") + (mem >= 0 ? " / +" + mem + "MHz" : "");
               if (gpuText.Trim().Length == 0) gpuText = Strings.NotSet;

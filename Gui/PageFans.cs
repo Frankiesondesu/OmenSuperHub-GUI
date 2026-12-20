@@ -8,9 +8,9 @@ namespace OmenSuperHub {
     internal sealed partial class MainForm {
       private sealed class PageFans : PageBase {
         private Card _curveCard, _controlCard, _advCard;
-        private readonly ModernButton[] _modeBtns = new ModernButton[3];
-        private readonly ModernButton[] _editBtns = new ModernButton[3];
-        private readonly string[] _tables = { "silent", "cool", "custom" };
+        private readonly ModernButton[] _modeBtns = new ModernButton[4];
+        private readonly ModernButton[] _editBtns = new ModernButton[4];
+        private readonly string[] _tables = { "silent", "cool", "balanced", "custom" };
         private SegmentedControl _fanModeSeg;
         private ModernSlider _rpmSlider;
         private Label _rpmNow, _rpmHint;
@@ -33,7 +33,7 @@ namespace OmenSuperHub {
           Content.Controls.Add(_curveCard);
           AddCardLabel(_curveCard, Strings.FansCurveTitle, 12.5f, Theme.TextDim, "lblCurveTitle");
           AddCardLabel(_curveCard, Strings.FansCurveDesc, 12f, Theme.Text, "lblCurveDesc");
-          for (int i = 0; i < 3; i++) {
+          for (int i = 0; i < _tables.Length; i++) {
             int idx = i;
             var btn = new ModernButton { Kind = ButtonKind.Secondary, BackColor = Theme.Card };
             btn.SetFontPx(13.5f, FontStyle.Bold);
@@ -182,8 +182,9 @@ namespace OmenSuperHub {
           _curveCard.Controls["lblCurveTitle"].SetBounds(Theme.S(18), Theme.S(12), Theme.S(w - 36), Theme.S(20));
           _curveCard.Controls["lblCurveDesc"].SetBounds(Theme.S(18), Theme.S(34), Theme.S(w - 36), Theme.S(22));
           int gap = 10;
-          int colW = (w - 36 - gap * 2) / 3;
-          for (int i = 0; i < 3; i++) {
+          int cols = _tables.Length;
+          int colW = (w - 36 - gap * (cols - 1)) / cols;
+          for (int i = 0; i < cols; i++) {
             int x = 18 + i * (colW + gap);
             _modeBtns[i].SetBounds(Theme.S(x), Theme.S(68), Theme.S(colW), Theme.S(44));
             _editBtns[i].SetBounds(Theme.S(x), Theme.S(120), Theme.S(colW), Theme.S(34));
@@ -228,11 +229,20 @@ namespace OmenSuperHub {
           if (_rpmNow.Text != text) _rpmNow.Text = text;
 
           // 曲线模式选中状态（曲线编辑器可能在外部修改）
-          int tableIdx = fanTable != null && fanTable.Contains("silent") ? 0 : (fanTable != null && fanTable.Contains("custom") ? 2 : 1);
-          for (int i = 0; i < 3; i++) {
+          int tableIdx = 1; // 默认降温
+          if (fanTable != null) {
+            if (fanTable.Contains("silent")) tableIdx = 0;
+            else if (fanTable.Contains("cool")) tableIdx = 1;
+            else if (fanTable.Contains("balanced")) tableIdx = 2;
+            else if (fanTable.Contains("custom")) tableIdx = 3;
+          }
+          for (int i = 0; i < _tables.Length; i++) {
             bool sel = i == tableIdx;
             if (_modeBtns[i].Selected != sel) { _modeBtns[i].Selected = sel; _modeBtns[i].Invalidate(); }
-            string label = i == 0 ? Strings.FanSilentMode : (i == 1 ? Strings.FanCoolMode : Strings.FanCustomMode);
+            string label = i == 0 ? Strings.FanSilentMode :
+                           i == 1 ? Strings.FanCoolMode :
+                           i == 2 ? Strings.FanBalancedMode :
+                           Strings.FanCustomMode;
             if (_modeBtns[i].Text != label) _modeBtns[i].Text = label;
           }
         }

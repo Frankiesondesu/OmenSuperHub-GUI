@@ -292,6 +292,22 @@ namespace OmenSuperHub {
         }
       };
       fanConfigMenu.DropDownItems.Add(coolFanItem);
+      var balancedFanItem = new ToolStripMenuItem(Strings.FanBalancedMode) {
+        Tag = "fanTableGroup",
+        Checked = fanTable.Contains("balanced"),
+        ToolTipText = Strings.FanBalancedTooltip
+      };
+      balancedFanItem.MouseUp += (s, e) => {
+        if (e.Button == MouseButtons.Left) {
+          fanTable = "balanced";
+          LoadFanConfig("balanced.txt");
+          SaveConfig("FanTable");
+          UpdateCheckedState("fanTableGroup", null, balancedFanItem);
+        } else if (e.Button == MouseButtons.Right) {
+          ShowFanCurveEditor("balanced.txt");
+        }
+      };
+      fanConfigMenu.DropDownItems.Add(balancedFanItem);
       var customFanItem = new ToolStripMenuItem(Strings.FanCustomMode) {
         Tag = "fanTableGroup",
         Checked = fanTable.Contains("custom"),
@@ -2129,6 +2145,7 @@ namespace OmenSuperHub {
       string fileKey = Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant();
       if (fileKey == "silent") modeName = Strings.FanSilentMode;
       else if (fileKey == "cool") modeName = Strings.FanCoolMode;
+      else if (fileKey == "balanced") modeName = Strings.FanBalancedMode;
       else modeName = Strings.FanCustomMode;
 
       return $"{modeName}" + Strings.FanCurveEditorTitle;
@@ -2177,6 +2194,7 @@ namespace OmenSuperHub {
       string baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
       string filePath = Path.Combine(baseDirectory, fileName);
       bool isSilent = fileName.IndexOf("silent", StringComparison.OrdinalIgnoreCase) >= 0;
+      bool isBalanced = fileName.IndexOf("balanced", StringComparison.OrdinalIgnoreCase) >= 0;
       string windowTitle = GetFanCurveEditorTitle(fileName);
 
       try {
@@ -2201,7 +2219,7 @@ namespace OmenSuperHub {
         if (File.Exists(filePath)) {
           initialProfile = FanCurveProfile.Load(filePath);
         } else {
-          initialProfile = CreateDefaultFanCurveProfile(isSilent);
+          initialProfile = CreateDefaultFanCurveProfile(isSilent, isBalanced);
         }
 
         int cpuMaximum = maxCPUTemp ?? 100;
@@ -2226,6 +2244,7 @@ namespace OmenSuperHub {
             string modeText =
                 fanTableKey == "silent" ? Strings.FanSilentMode :
                 fanTableKey == "cool" ? Strings.FanCoolMode :
+                fanTableKey == "balanced" ? Strings.FanBalancedMode :
                 Strings.FanCustomMode;
             UpdateCheckedState("fanTableGroup", modeText);
           }

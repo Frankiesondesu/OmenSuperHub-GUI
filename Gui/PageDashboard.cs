@@ -286,6 +286,7 @@ namespace OmenSuperHub {
           else mode = Strings.DashManualRpm + " " + (fanControl ?? "--");
           string table;
           if (fanTable != null && fanTable.Contains("silent")) table = Strings.FanSilentMode;
+          else if (fanTable != null && fanTable.Contains("balanced")) table = Strings.FanBalancedMode;
           else if (fanTable != null && fanTable.Contains("custom")) table = Strings.FanCustomMode;
           else table = Strings.FanCoolMode;
           return string.Format(Strings.DashFanModeFormat, mode, table);

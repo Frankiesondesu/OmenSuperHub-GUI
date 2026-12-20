@@ -427,7 +427,7 @@ namespace OmenSuperHub {
         platformMaxFanSpeed = maxFanSpeed.Value * 100;
     }
 
-    static FanCurveProfile CreateDefaultFanCurveProfile(bool isSilent) {
+    static FanCurveProfile CreateDefaultFanCurveProfile(bool isSilent, bool isBalanced = false) {
       int? tempDelta = null;
       int maxGPUT = 87;
       if (maxGPUTemp.HasValue) {
@@ -450,6 +450,13 @@ namespace OmenSuperHub {
           cpuSpeedList = new List<int> { 0, maxRpm / 3, maxRpm * 2 / 3, maxRpm - maxRpm / 10 };
           gpuTempList = new List<int> { 30 - delta, 60 - delta, 87 - delta, maxGPUT };
           gpuSpeedList = new List<int> { 0, maxRpm / 3, maxRpm * 2 / 3, maxRpm - maxRpm / 10 };
+        } else if (isBalanced) {
+          // balanced: 介于 quiet/cool 之间，中低温段比 cool 安静、高温段保留大部分散热能力
+          // cpu: 45℃→maxRpm/4, 70℃→maxRpm/2, 85℃→maxRpm*4/5, maxCpu→maxRpm
+          cpuTempList = new List<int> { 45, 70, 85, maxCpu };
+          cpuSpeedList = new List<int> { maxRpm / 4, maxRpm / 2, maxRpm * 4 / 5, maxRpm };
+          gpuTempList = new List<int> { 45 - delta, 70 - delta, 85 - delta, maxGPUT };
+          gpuSpeedList = new List<int> { maxRpm / 4, maxRpm / 2, maxRpm * 4 / 5, maxRpm };
         } else {
           // cool: cpu45/gpu35 → maxRpm/4, (maxTemp-5)℃ → maxRpm
           cpuTempList = new List<int> { 45, maxCpu - 5, maxCpu };
@@ -499,9 +506,10 @@ namespace OmenSuperHub {
     }
 
     static void LoadDefaultFanConfig(string filePath) {
-      // 只有包含 "silent" 的路径才使用静音模板，否则使用冷静模板（cool / custom 等）
+      // 按路径判断使用哪套默认模板：silent→静音、balanced→均衡、其余（cool/custom）→降温
       bool useSilentDefaults = filePath.IndexOf("silent", StringComparison.OrdinalIgnoreCase) >= 0;
-      FanCurveProfile profile = CreateDefaultFanCurveProfile(useSilentDefaults);
+      bool useBalancedDefaults = filePath.IndexOf("balanced", StringComparison.OrdinalIgnoreCase) >= 0;
+      FanCurveProfile profile = CreateDefaultFanCurveProfile(useSilentDefaults, useBalancedDefaults);
       profile.Save(filePath);
       LoadFanConfigFromLists(
           profile.CpuPoints.Select(point => point.Temperature).ToList(),
@@ -721,6 +729,7 @@ namespace OmenSuperHub {
           maxFrameRate = 30;
           break;
         case "PresetBalanced":
+          fanTable = "balanced"; // 均衡曲线：介于 quiet/cool，中低温更安静、高温保留散热
           cpuPower = $"{targetPL1Default} W";
           tppPower = $"{targetPL1Default} W";
           gpuCoreOverclock = 0; gpuMemoryOverclock = 0;
@@ -1177,7 +1186,10 @@ namespace OmenSuperHub {
       }
 
       // 风扇曲线
-      if (fanTable.Contains("cool")) {
+      if (fanTable.Contains("balanced")) {
+        LoadFanConfig("balanced.txt");
+        UpdateCheckedState("fanTableGroup", Strings.FanBalancedMode);
+      } else if (fanTable.Contains("cool")) {
         LoadFanConfig("cool.txt");
         UpdateCheckedState("fanTableGroup", Strings.FanCoolMode);
       } else if (fanTable.Contains("silent")) {
