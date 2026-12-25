@@ -12,6 +12,7 @@ using Microsoft.Win32.TaskScheduler;
 using OmenSuperHub.CpuVoltage;
 using static OmenSuperHub.GpuAppManager;
 using static OmenSuperHub.OmenHardware;
+using static OmenSuperHub.OmenLighting;
 
 namespace OmenSuperHub {
   static partial class Program {
@@ -367,7 +368,7 @@ namespace OmenSuperHub {
     static void RestoreFanControl() {
       if (fanControl == "auto") {
         SetMaxFanSpeedOff();
-        fanControlTimer.Change(0, 1000);
+        StartFanAutoTimer();
         UpdateCheckedState("fanControlGroup", Strings.FanAuto);
       } else if (fanControl.Contains("max")) {
         SetMaxFanSpeedOn();
@@ -669,6 +670,10 @@ namespace OmenSuperHub {
         }
       }
 
+      // 智能风扇：高总功耗或 PCH/VR/环境温度过高时抬高转速下限
+      int smartRpm = SmartFanMinRpm();
+      if (smartRpm > resultSpeed) resultSpeed = smartRpm;
+
       return resultSpeed;
     }
 
@@ -772,6 +777,8 @@ namespace OmenSuperHub {
               key.SetValue("FanControl", fanControl);
               key.SetValue("TempSensitivity", tempSensitivity);
               key.SetValue("CpuPower", cpuPower);
+              key.SetValue("SmartPower", smartPower);
+              key.SetValue("Pl4Power", pl4Power);
               key.SetValue("TgpPower", tgpPower);
               key.SetValue("PpabPower", ppabPower);
               key.SetValue("DState", dState);
@@ -854,8 +861,27 @@ namespace OmenSuperHub {
                 case "TempSensitivity":
                   key.SetValue("TempSensitivity", tempSensitivity);
                   break;
+                case "ZoneInterface":
+                  key.SetValue("KbZoneInterface", (int)kbControlInterface);
+                  key.SetValue("LbZoneInterface", (int)lbControlInterface);
+                  break;
                 case "CpuPower":
                   key.SetValue("CpuPower", cpuPower);
+                  break;
+                case "SmartPower":
+                  key.SetValue("SmartPower", smartPower);
+                  break;
+                case "Pl4Power":
+                  key.SetValue("Pl4Power", pl4Power);
+                  break;
+                case "Lighting":
+                  key.SetValue("LightKbMode", lightKbMode);
+                  key.SetValue("LightKbBrightness", (int)lightKbBrightness);
+                  key.SetValue("LightKbEffect", (int)lightKbEffect);
+                  key.SetValue("LightKbSpeed", lightKbSpeed);
+                  key.SetValue("LightKbDir", lightKbDir);
+                  key.SetValue("LightKbTheme", lightKbTheme);
+                  key.SetValue("LightKbColors", lightKbColors ?? "");
                   break;
                 case "GpuCoreOverclock":
                   key.SetValue("GpuCoreOverclock", gpuCoreOverclock);
@@ -1203,7 +1229,7 @@ namespace OmenSuperHub {
       // 风扇控制模式
       if (fanControl == "auto") {
         SetMaxFanSpeedOff();
-        fanControlTimer.Change(0, 1000);
+        StartFanAutoTimer();
         UpdateCheckedState("fanControlGroup", Strings.FanAuto);
       } else if (fanControl.Contains("max")) {
         SetMaxFanSpeedOn();
@@ -1219,11 +1245,12 @@ namespace OmenSuperHub {
       }
 
       // 风扇响应速度
+      SetFanResponseCoeffs(tempSensitivity);
       switch (tempSensitivity) {
-        case "realtime": respondSpeed = 1; UpdateCheckedState("tempSensitivityGroup", Strings.FanRespRealtime); break;
-        case "high": respondSpeed = 0.4f; UpdateCheckedState("tempSensitivityGroup", Strings.FanRespHigh); break;
-        case "medium": respondSpeed = 0.1f; UpdateCheckedState("tempSensitivityGroup", Strings.FanRespMedium); break;
-        case "low": respondSpeed = 0.04f; UpdateCheckedState("tempSensitivityGroup", Strings.FanRespLow); break;
+        case "realtime": UpdateCheckedState("tempSensitivityGroup", Strings.FanRespRealtime); break;
+        case "high": UpdateCheckedState("tempSensitivityGroup", Strings.FanRespHigh); break;
+        case "medium": UpdateCheckedState("tempSensitivityGroup", Strings.FanRespMedium); break;
+        case "low": UpdateCheckedState("tempSensitivityGroup", Strings.FanRespLow); break;
       }
 
       // CPU 功耗
@@ -1242,6 +1269,7 @@ namespace OmenSuperHub {
             UpdateCheckedState("cpuPowerGroup", Strings.SetCpuPowerSlider);
           }
         }
+        RestorePl4Power();
       }
 
       // CPU 降电压：BIOS 仅 Core，XTU 直连 XTU3SERVICE；首次确认前不自动写入
@@ -1372,6 +1400,7 @@ namespace OmenSuperHub {
       if (item != null)
         UpdateCheckedState("presetsGroup", null, item);
       ApplyPresetSettings(targetPreset);                                 // 应用到硬件 + 刷新其余菜单
+      SyncWindowsPowerMode(targetPreset);                                // 同步 Windows 11 电源模式
       UpdateTrayIconText();
       UpdateFloatingText();
     }
@@ -1414,6 +1443,15 @@ namespace OmenSuperHub {
             fanControl = (string)key.GetValue("FanControl", fanControl);
             tempSensitivity = (string)key.GetValue("TempSensitivity", tempSensitivity);
             cpuPower = (string)key.GetValue("CpuPower", cpuPower);
+            smartPower = (string)key.GetValue("SmartPower", "off");
+            pl4Power = (string)key.GetValue("Pl4Power", "null");
+            lightKbMode = (int)key.GetValue("LightKbMode", 0);
+            lightKbBrightness = (byte)Math.Max(0, Math.Min(100, (int)key.GetValue("LightKbBrightness", 100)));
+            lightKbEffect = (byte)Math.Max(0, Math.Min(255, (int)key.GetValue("LightKbEffect", 0)));
+            lightKbSpeed = (int)key.GetValue("LightKbSpeed", 1);
+            lightKbDir = (int)key.GetValue("LightKbDir", 0);
+            lightKbTheme = (int)key.GetValue("LightKbTheme", 0);
+            lightKbColors = (string)key.GetValue("LightKbColors", "");
             gpuCoreOverclock = (int)key.GetValue("GpuCoreOverclock", gpuCoreOverclock);
             gpuMemoryOverclock = (int)key.GetValue("GpuMemoryOverclock", gpuMemoryOverclock);
             tgpPower = (string)key.GetValue("TgpPower", tgpPower);
@@ -1431,12 +1469,22 @@ namespace OmenSuperHub {
           }
           cpuVoltageWarned = (int)key.GetValue("CpuVoltageWarned", 0);
           cpuVoltageResetGuideShown = (int)key.GetValue("CpuVoltageResetGuideShown", 0);
+          object kbZi = key.GetValue("KbZoneInterface");
+          if (kbZi != null) {
+            kbControlInterface = (LightingControlInterface)(int)kbZi;
+          } else if (supportDojo) {
+            kbControlInterface = LightingControlInterface.Dojo;
+          }
+          object lbZi = key.GetValue("LbZoneInterface");
+          if (lbZi != null) lbControlInterface = (LightingControlInterface)(int)lbZi;
           LoadMonitorMetricSettings(currentPreset);
 
           var item = FindMenuItemByName(trayIcon.ContextMenuStrip.Items, currentPreset);
           if (item != null)
             UpdateCheckedState("presetsGroup", null, item);
           ApplyPresetSettings("Restore");
+          // 启动时不向硬件下发灯光：保留用户此前在 OGH / BIOS / 托盘 / GUI 调好的灯效，
+          // 避免注册表里旧的 lightKb* 参数把当前灯光覆盖成其他模式。
 
           // ── DB 版本（仅启动时处理）────────────────────────────────────────────
           if (hasNVIDIAGpu && performanceControlMenu.Enabled) {

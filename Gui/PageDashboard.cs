@@ -37,7 +37,7 @@ namespace OmenSuperHub {
             Content.Controls.Add(_metrics[i]);
           }
 
-          _tempChart = new LineChart { FixedMax = 100f, Unit = "°", BackColor = Theme.Bg };
+          _tempChart = new LineChart { AutoRange = true, Unit = "°", BackColor = Theme.Bg };
           _tempChart.AddSeries("CPU", Theme.Accent);
           _tempChart.AddSeries("GPU", Theme.Blue);
           Content.Controls.Add(_tempChart);
@@ -111,11 +111,12 @@ namespace OmenSuperHub {
           }
 
           int halfW = (contentW - gap) / 2;
-          _tempChart.SetBounds(Theme.S(PadX), Theme.S(140), Theme.S(halfW), Theme.S(250));
-          _powerChart.SetBounds(Theme.S(PadX + halfW + gap), Theme.S(140), Theme.S(halfW), Theme.S(250));
+          int chartH = 320;
+          _tempChart.SetBounds(Theme.S(PadX), Theme.S(140), Theme.S(halfW), Theme.S(chartH));
+          _powerChart.SetBounds(Theme.S(PadX + halfW + gap), Theme.S(140), Theme.S(halfW), Theme.S(chartH));
 
           // 预设按钮 3 列排布，12 个预设占 4 行；卡片高度需容纳 4 行按钮
-          int cardY = 404, cardH = 308;
+          int cardY = 140 + chartH + 14, cardH = 308;
           _presetCard.SetBounds(Theme.S(PadX), Theme.S(cardY), Theme.S(halfW), Theme.S(cardH));
           LayoutPresetCard(halfW, cardH);
 

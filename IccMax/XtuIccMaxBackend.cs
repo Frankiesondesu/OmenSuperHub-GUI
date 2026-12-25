@@ -346,4 +346,167 @@ namespace OmenSuperHub.IccMax {
       _info = null;
     }
   }
+
+  /// <summary>
+  /// 通过 XTU WCF 接口设置 PL1/PL2（Intel XTU 控制项 ID：PL1=48、PL2=47，与官方 OGH 的 XTUTuningID 一致）。
+  /// 官方 OGH 在 Intel 平台上依次尝试 MSR 驱动 → XTU → BIOS WMI，本类对应其中的 XTU 路径。
+  /// </summary>
+  internal static class XtuPowerLimitBackend {
+    private const string ServiceName = "XTU3SERVICE";
+    private const string EndpointAddressText = "net.pipe://localhost/ExtremeTuningUtility/Tuning";
+    private const uint Pl1ControlId = 48;
+    private const uint Pl2ControlId = 47;
+    private static readonly object Sync = new object();
+
+    public static bool TryApply(int watts, out string message) {
+      lock (Sync) {
+        message = null;
+        IXtuTuning channel = null;
+        ChannelFactory<IXtuTuning> factory = null;
+        try {
+          if (!EnsureService(out message)) return false;
+          var binding = new NetNamedPipeBinding(NetNamedPipeSecurityMode.Transport) {
+            ReceiveTimeout = TimeSpan.FromSeconds(10),
+            SendTimeout = TimeSpan.FromSeconds(10),
+            OpenTimeout = TimeSpan.FromSeconds(5),
+            CloseTimeout = TimeSpan.FromSeconds(3),
+            MaxReceivedMessageSize = 16 * 1024 * 1024,
+            MaxBufferSize = 16 * 1024 * 1024
+          };
+          factory = new ChannelFactory<IXtuTuning>(binding, new EndpointAddress(EndpointAddressText));
+          channel = factory.CreateChannel();
+          if (!channel.Connect()) {
+            message = "XTU3SERVICE 拒绝连接";
+            return false;
+          }
+          List<XtuTuningControl> controls = channel.GetAllControls();
+          if (controls == null || controls.Count == 0) {
+            message = "XTU 未返回控制项";
+            return false;
+          }
+          XtuTuningControl pl1 = Find(controls, Pl1ControlId, "Turbo Boost Power Max");
+          if (pl1.Id == 0 || pl1.ReadOnly || !pl1.Enabled) {
+            message = "XTU 无可用 PL1 控制项";
+            return false;
+          }
+          XtuTuningControl pl2 = Find(controls, Pl2ControlId, "Turbo Boost Short Power Max");
+          var proposals = new List<XtuTuningProposal>();
+          decimal t1 = Snap(watts, pl1);
+          proposals.Add(new XtuTuningProposal { Id = pl1.Id, Value = t1 });
+          if (pl2.Id != 0 && !pl2.ReadOnly && pl2.Enabled) {
+            decimal t2 = Snap(watts, pl2);
+            proposals.Add(new XtuTuningProposal { Id = pl2.Id, Value = t2 });
+          }
+          var token = new SdkClientToken { ProcessId = Process.GetCurrentProcess().Id };
+          List<XtuTuningProposalResult> delta;
+          bool requiresReboot;
+          TuningResult proposed = channel.ProposeChange(proposals, token, out delta, out requiresReboot, false);
+          if (!IsSuccess(proposed)) {
+            TryDiscard(channel, token);
+            message = "XTU 拒绝功耗提案：" + proposed.GeneralCode;
+            return false;
+          }
+          TuningResult applied = channel.ApplyChanges(false, 0, token);
+          if (!IsSuccess(applied)) {
+            TryDiscard(channel, token);
+            message = "XTU 应用功耗失败：" + applied.GeneralCode;
+            return false;
+          }
+          decimal active = -1;
+          try {
+            channel.RefreshActiveValuesFromHardwareAccess();
+            active = channel.GetControl(pl1.Id).ActiveValue;
+          } catch { }
+          message = "PL1=" + active + (pl2.Id != 0 ? "（已写入 PL1/PL2=" + watts + "W）" : "");
+          return true;
+        } catch (Exception ex) {
+          message = Flatten(ex);
+          return false;
+        } finally {
+          if (channel != null) {
+            try { channel.Disconnect(); } catch { }
+            try { ((IClientChannel)channel).Close(); } catch {
+              try { ((IClientChannel)channel).Abort(); } catch { }
+            }
+          }
+          if (factory != null) {
+            try { factory.Close(); } catch {
+              try { factory.Abort(); } catch { }
+            }
+          }
+        }
+      }
+    }
+
+    private static decimal Snap(int watts, XtuTuningControl control) {
+      decimal target = watts;
+      List<decimal> vals = control.SupportedValues;
+      if (vals == null || vals.Count == 0) return target;
+      decimal[] finite = vals.Where(v => v > 0 && v < 100000m).Distinct().OrderBy(v => v).ToArray();
+      if (finite.Length == 0) return target;
+      if (target <= finite[0]) return finite[0];
+      if (target >= finite[finite.Length - 1]) return finite[finite.Length - 1];
+      decimal best = finite[0];
+      foreach (decimal v in finite) {
+        if (Math.Abs(v - target) < Math.Abs(best - target)) best = v;
+      }
+      return best;
+    }
+
+    private static XtuTuningControl Find(List<XtuTuningControl> controls, uint id, string nameHint) {
+      XtuTuningControl c = controls.FirstOrDefault(x => x.Id == id);
+      if (c.Id != 0) return c;
+      return controls.FirstOrDefault(x => {
+        string n = null;
+        try { n = ControlIdHelper.ControlIdToControlName(x.Id); } catch { }
+        return !string.IsNullOrEmpty(n) && n.IndexOf(nameHint, StringComparison.OrdinalIgnoreCase) >= 0;
+      });
+    }
+
+    private static void TryDiscard(IXtuTuning channel, SdkClientToken token) {
+      try {
+        List<XtuTuningProposalResult> ignored;
+        channel.DiscardChanges(token, out ignored);
+      } catch { }
+    }
+
+    private static bool IsSuccess(TuningResult result) {
+      if (result.GeneralCode == TuningErrorCode.DidNotAttempt)
+        return result.AllCodes == null || result.AllCodes.Count == 0;
+      if (result.GeneralCode != TuningErrorCode.Success) return false;
+      if (result.AllCodes == null) return true;
+      foreach (var pair in result.AllCodes) {
+        if (pair.Value != TuningErrorCode.Success && pair.Value != TuningErrorCode.DidNotAttempt) return false;
+      }
+      return true;
+    }
+
+    private static string Flatten(Exception ex) {
+      Exception current = ex;
+      while (current.InnerException != null) current = current.InnerException;
+      return current.Message;
+    }
+
+    private static bool EnsureService(out string error) {
+      error = null;
+      try {
+        using (var service = new ServiceController(ServiceName)) {
+          if (service.Status == ServiceControllerStatus.Running) return true;
+          if (service.Status == ServiceControllerStatus.StartPending) {
+            service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+            return service.Status == ServiceControllerStatus.Running;
+          }
+          service.Start();
+          service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10));
+          return service.Status == ServiceControllerStatus.Running;
+        }
+      } catch (InvalidOperationException) {
+        error = "未检测到 XTU3SERVICE";
+        return false;
+      } catch (Exception ex) {
+        error = "XTU3SERVICE 启动失败：" + Flatten(ex);
+        return false;
+      }
+    }
+  }
 }

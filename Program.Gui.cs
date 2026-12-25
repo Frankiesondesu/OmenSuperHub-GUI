@@ -219,7 +219,7 @@ namespace OmenSuperHub {
       if (mode == "auto") {
         fanControl = "auto";
         SetMaxFanSpeedOff();
-        fanControlTimer.Change(0, 1000);
+        StartFanAutoTimer();
         SaveConfig("FanControl");
       } else if (mode == "max") {
         fanControl = "max";
@@ -241,12 +241,7 @@ namespace OmenSuperHub {
 
     internal static void GuiSetFanResponse(string sensitivity) {
       tempSensitivity = sensitivity;
-      switch (sensitivity) {
-        case "realtime": respondSpeed = 1f; break;
-        case "high": respondSpeed = 0.4f; break;
-        case "medium": respondSpeed = 0.1f; break;
-        default: respondSpeed = 0.04f; break;
-      }
+      SetFanResponseCoeffs(sensitivity);
       SaveConfig("TempSensitivity");
       AfterGuiChange();
     }
@@ -296,12 +291,20 @@ namespace OmenSuperHub {
 
     internal static void GuiSetCpuPower(int watts) {
       cpuPower = watts + " W";
-      if (isCPUPowerControlSupported) SetCpuPowerLimit((byte)watts);
+      smartLastPl1 = -1;
+      if (isCPUPowerControlSupported) {
+        if (watts > 254 && IsTwoBytePL4Supported()) {
+          SetCpuPowerLimitTwoByte(watts, watts);
+        } else {
+          SetCpuPowerLimit((byte)Math.Min(254, watts));
+        }
+      }
       SaveConfig("CpuPower");
     }
 
     internal static void GuiClearCpuPower() {
       cpuPower = "null";
+      smartLastPl1 = -1;
       SaveConfig("CpuPower");
       AfterGuiChange();
     }

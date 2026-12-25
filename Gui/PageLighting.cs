@@ -43,6 +43,7 @@ namespace OmenSuperHub {
           Color.FromArgb(255, 255, 255), Color.FromArgb(0, 255, 255), Color.FromArgb(255, 0, 255), Color.FromArgb(255, 255, 0)
         };
         private static readonly int[] BrightValues = { 0, 25, 50, 75, 100, 128, 228 };
+        private static readonly int[] BrightValuesDojo = { 0, 25, 50, 75, 100 };
         private static readonly int[] AnimEffectIds = { 2, 3, 4, 6, 7, 8, 9, 10, 11 };
         private static readonly int[] AnimEffectIdsBasic = { 2, 4 };
         private static readonly byte[] PerKeyAnimEff = { 2, 3, 4, 6, 7, 8, 9, 10, 11 };
@@ -107,6 +108,8 @@ namespace OmenSuperHub {
             Device = isKeyboard ? LightingDevice.Keyboard : LightingDevice.LightBar
           };
           b.Card = new Card { BackColor = Theme.Bg };
+          var defCols = DefaultStaticColors();
+          for (int i = 0; i < 4; i++) b.Colors[i] = Color.FromArgb(defCols[i].R, defCols[i].G, defCols[i].B);
 
           AddLabel(b.Card, isKeyboard ? Strings.LightKeyboard : Strings.LightingLightBar, 12.5f, Theme.TextDim, "lblTitle", 18, 12, 300, 20);
           b.LblProtocol = AddLabel(b.Card, Strings.LightingWmiProtocol, 12f, Theme.TextDim, "lblProto", 18, 44, 92, 36);
@@ -120,6 +123,7 @@ namespace OmenSuperHub {
             UpdateAnimItems(b);
             Relayout();
             AfterGuiChange();
+            LoadLightStateAsync();
           };
           b.Card.Controls.Add(b.ProtocolSeg);
 
@@ -138,19 +142,15 @@ namespace OmenSuperHub {
             b.Card.Controls.Add(b.OnOffSeg);
           } else {
             b.BrightSeg = new SegmentedControl { BackColor = Theme.Card };
-            string[] items = new string[BrightValues.Length];
-            for (int i = 0; i < BrightValues.Length; i++) items[i] = BrightValues[i] + "%";
-            b.BrightSeg.Items = items;
             b.BrightSeg.SelectedIndexChanged += (s, e) => {
               if (_syncing) return;
               int idx = b.BrightSeg.SelectedIndex;
-              if (idx < 0 || idx >= BrightValues.Length) return;
-              byte val = (byte)BrightValues[idx];
-              if (b.IsKeyboard) _kbBrightness = val; else _lbBrightness = val;
-              SetZoneBrightness(b.Device, val, GetIface(b));
-              AfterGuiChange();
+              int[] vals = CurrentBrightValues(b);
+              if (idx < 0 || idx >= vals.Length) return;
+              ApplyBrightness(b, (byte)vals[idx]);
             };
             b.Card.Controls.Add(b.BrightSeg);
+            UpdateBrightItems(b);
           }
 
           // 静态颜色
@@ -287,6 +287,7 @@ namespace OmenSuperHub {
         }
 
         private void UpdateAnimItems(LightBlock b) {
+          UpdateBrightItems(b);
           if (b.EffectSeg == null) return;
           bool dojo = IsDojo(b);
           b.EffectSeg.Items = dojo ? AnimEffectNames() : AnimEffectNamesBasic();
@@ -296,6 +297,63 @@ namespace OmenSuperHub {
           bool dirVisible = dojo;
           b.LblDir.Visible = dirVisible; b.DirSeg.Visible = dirVisible;
           b.LblTheme.Visible = dirVisible; b.ThemeSeg.Visible = dirVisible;
+        }
+
+        private int[] CurrentBrightValues(LightBlock b) {
+          return IsDojo(b) ? BrightValuesDojo : BrightValues;
+        }
+
+        private void UpdateBrightItems(LightBlock b) {
+          if (b.BrightSeg == null) return;
+          int[] vals = CurrentBrightValues(b);
+          string[] items = new string[vals.Length];
+          for (int i = 0; i < vals.Length; i++) items[i] = vals[i] + "%";
+          b.BrightSeg.Items = items;
+        }
+
+        private static int NearestIndex(int[] vals, int value) {
+          int best = 0;
+          for (int i = 1; i < vals.Length; i++) {
+            if (Math.Abs(vals[i] - value) < Math.Abs(vals[best] - value)) best = i;
+          }
+          return best;
+        }
+
+        /// <summary>修改亮度。Dojo 没有独立亮度命令，必须连同当前静态颜色/动画一起重发。</summary>
+        private void ApplyBrightness(LightBlock b, byte val) {
+          if (b.IsKeyboard) _kbBrightness = val; else _lbBrightness = val;
+          LightingControlInterface iface = GetIface(b);
+          if (iface == LightingControlInterface.Dojo) {
+            try {
+              if (currentAnimEffect >= 2) {
+                List<System.Windows.Media.Color> custom = null;
+                if (currentAnimTheme == 4) {
+                  custom = new List<System.Windows.Media.Color>();
+                  for (int i = 0; i < 4; i++) {
+                    Color cc = b.Colors[i];
+                    custom.Add(System.Windows.Media.Color.FromRgb(cc.R, cc.G, cc.B));
+                  }
+                }
+                SetZoneAnimation(b.Device, currentAnimEffect, currentAnimSpeed, currentAnimDirection, currentAnimTheme,
+                    custom, val, iface);
+              } else {
+                var list = new List<System.Windows.Media.Color>();
+                for (int i = 0; i < 4; i++) {
+                  Color cc = b.Colors[i];
+                  list.Add(System.Windows.Media.Color.FromRgb(cc.R, cc.G, cc.B));
+                }
+                SetZoneStaticColor(b.Device, list, val, iface);
+              }
+            } catch (Exception ex) { Logger.Error("Lighting brightness: " + ex.Message); }
+          } else {
+            try { SetZoneBrightness(b.Device, val, iface); } catch (Exception ex) { Logger.Error("Lighting brightness: " + ex.Message); }
+          }
+          if (b.IsKeyboard) {
+            lightKbBrightness = val;
+            SaveLightingState();
+          }
+          SyncPreview();
+          AfterGuiChange();
         }
 
         private void ApplyAnim(LightBlock b) {
@@ -308,6 +366,15 @@ namespace OmenSuperHub {
             SetZoneAnimation(b.Device, currentAnimEffect, currentAnimSpeed, currentAnimDirection, currentAnimTheme,
                 custom, (byte)(b.IsKeyboard ? _kbBrightness : _lbBrightness), GetIface(b));
           } catch (Exception ex) { Logger.Error("Lighting animation: " + ex.Message); }
+          if (b.IsKeyboard) {
+            lightKbMode = 1;
+            lightKbEffect = currentAnimEffect;
+            lightKbSpeed = currentAnimSpeed;
+            lightKbDir = currentAnimDirection;
+            lightKbTheme = currentAnimTheme;
+            lightKbBrightness = (byte)_kbBrightness;
+            SaveLightingState();
+          }
           AfterGuiChange();
         }
 
@@ -328,8 +395,16 @@ namespace OmenSuperHub {
           try {
             SetZoneStaticColor(b.Device, list, (byte)(b.IsKeyboard ? _kbBrightness : _lbBrightness), GetIface(b));
           } catch (Exception ex) { Logger.Error("Lighting color: " + ex.Message); }
+          if (b.IsKeyboard) {
+            lightKbMode = 0;
+            lightKbEffect = 0;
+            lightKbBrightness = (byte)_kbBrightness;
+            lightKbColors = FormatLightingColors(list.ToArray());
+            SaveLightingState();
+          }
           UpdateSwatches(b);
           _previewEffect = 0;
+          currentAnimEffect = 0;
           SyncPreview();
           AfterGuiChange();
         }
@@ -553,10 +628,8 @@ namespace OmenSuperHub {
         // ── 激活 / 同步 ──────────────────────────────────────────────────────
 
         public override void OnActivated() {
-          if (!_lightInit) {
-            _lightInit = true;
-            LoadLightStateAsync();
-          }
+          // 每次进入页面都从键盘重新读取实际状态，避免用键盘 Fn 键或其它软件改过之后页面显示过期
+          LoadLightStateAsync();
           SyncFromState();
           if (_previewTimer != null && !_previewTimer.Enabled) _previewTimer.Start();
         }
@@ -577,30 +650,74 @@ namespace OmenSuperHub {
           _preview.ThemeId = currentAnimTheme;
         }
 
+        private bool _loadingLight;
+
+        /// <summary>把读到的硬件亮度对齐到页面可选档位。读不到/无效时保留 fallback，绝不擅自变成 0。</summary>
+        private static byte SnapBrightness(LightingControlInterface iface, byte raw, byte fallback) {
+          if (iface == LightingControlInterface.Dojo) {
+            // 旧协议读回：bit7 置位表示开启（低 7 位为亮度）；没有 bit7 时按 0~100 直读；0 视为无效
+            if (raw == 0) return fallback;
+            int level = (raw & 0x80) != 0 ? (raw & 0x7F) : raw;
+            if (level > 100) level = 100;
+            int[] vals = BrightValuesDojo;
+            return (byte)vals[NearestIndex(vals, level)];
+          }
+          return raw;
+        }
+
         private void LoadLightStateAsync() {
+          if (_loadingLight) return;
+          _loadingLight = true;
           Task.Run(() => {
             try {
-              byte br = GetZoneBrightness();
-              var cols = GetZoneStaticColor();
-              int anim = supportAni ? GetCurrentAnimationEffect() : -1;
+              // 启动时不向硬件下发灯光，因此以硬件当前实际状态为准回读显示；
+              // 回读失败时才回退到 OSH 上次保存的值，避免界面显示与真实灯光不一致。
+              bool hasSaved = !string.IsNullOrEmpty(lightKbColors);
+              LightingControlInterface kbIface = kbControlInterface;
+              var hwCols = _kb != null ? GetZoneStaticColor(kbIface) : null;
+              var kbCols = hwCols != null ? hwCols : (hasSaved ? ParseLightingColors(lightKbColors) : null);
+              byte kbBrightness = lightKbBrightness;
+              if (_kb != null) {
+                byte raw;
+                if (TryGetZoneBrightness(out raw)) kbBrightness = SnapBrightness(kbIface, raw, lightKbBrightness);
+              }
+              int hwAnim = supportAni ? GetCurrentAnimationEffect() : -1;
+              int anim = hwAnim >= 0 ? hwAnim : (hasSaved ? (int)lightKbEffect : -1);
+              bool useSavedAnim = hwAnim < 0 && hasSaved;
+              LightingControlInterface lbIface = lbControlInterface;
+              var lbCols = _lb != null ? GetZoneStaticColor(lbIface) : null;
+              byte lbRaw = 0;
+              bool lbBrOk = _lb != null && TryGetZoneBrightness(out lbRaw);
               BeginInvoke(new Action(() => {
-                if (_kb != null) {
-                  if (kbType == 0) _kbBrightness = br;
-                  else if (br > 0) _kbBrightness = br;
-                  if (cols != null) {
-                    for (int i = 0; i < 4; i++) _kb.Colors[i] = Color.FromArgb(cols[i].R, cols[i].G, cols[i].B);
+                try {
+                  if (_kb != null) {
+                    _kbBrightness = kbBrightness;
+                    if (kbCols != null && kbCols.Length == 4) {
+                      for (int i = 0; i < 4; i++) _kb.Colors[i] = Color.FromArgb(kbCols[i].R, kbCols[i].G, kbCols[i].B);
+                    }
                   }
-                }
-                if (_lb != null) {
-                  if (br > 0) _lbBrightness = br;
-                  if (cols != null) {
-                    for (int i = 0; i < 4; i++) _lb.Colors[i] = Color.FromArgb(cols[i].R, cols[i].G, cols[i].B);
+                  if (_lb != null) {
+                    if (lbBrOk) _lbBrightness = SnapBrightness(lbIface, lbRaw, (byte)_lbBrightness);
+                    if (lbCols != null && lbCols.Length == 4) {
+                      for (int i = 0; i < 4; i++) _lb.Colors[i] = Color.FromArgb(lbCols[i].R, lbCols[i].G, lbCols[i].B);
+                    }
                   }
-                }
-                _previewEffect = anim >= 2 ? anim : 0;
-                SyncFromState();
+                  if (supportAni) {
+                    if (useSavedAnim) {
+                      currentAnimEffect = lightKbEffect;
+                      currentAnimSpeed = (byte)Math.Max(0, Math.Min(2, lightKbSpeed));
+                      currentAnimDirection = (byte)Math.Max(0, Math.Min(1, lightKbDir));
+                      currentAnimTheme = (byte)Math.Max(0, Math.Min(4, lightKbTheme));
+                      _previewEffect = lightKbEffect >= 2 ? lightKbEffect : 0;
+                    } else if (anim >= 0) {
+                      currentAnimEffect = (byte)(anim >= 2 ? anim : 0);
+                      _previewEffect = anim >= 2 ? anim : 0;
+                    }
+                  }
+                  SyncFromState();
+                } finally { _loadingLight = false; }
               }));
-            } catch { }
+            } catch { _loadingLight = false; }
           });
         }
 
@@ -632,7 +749,10 @@ namespace OmenSuperHub {
           if (b.IsKeyboard && kbType == 0) {
             b.OnOffSeg.SetSelectedSilent(_kbBrightness == 228 ? 0 : 1);
           } else {
-            int idx = Array.IndexOf(BrightValues, b.IsKeyboard ? _kbBrightness : _lbBrightness);
+            int[] vals = CurrentBrightValues(b);
+            int cur = b.IsKeyboard ? _kbBrightness : _lbBrightness;
+            int idx = Array.IndexOf(vals, cur);
+            if (idx < 0) idx = NearestIndex(vals, cur);
             b.BrightSeg.SetSelectedSilent(idx);
           }
           UpdateSwatches(b);

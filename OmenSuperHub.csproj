@@ -306,6 +306,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Gui\GuiTheme.cs" />
+    <Compile Include="Gui\GuiHelp.cs" />
     <Compile Include="Gui\MainForm.cs" />
     <Compile Include="Gui\PageDashboard.cs" />
     <Compile Include="Gui\PagePresets.cs" />
@@ -343,6 +344,7 @@
     <Compile Include="Program.IccMax.cs" />
     <Compile Include="Program.Menu.cs" />
     <Compile Include="Program.OmenKey.cs" />
+    <Compile Include="Program.SmartPower.cs" />
     <Compile Include="Properties\AssemblyVersion.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Program.cs" />

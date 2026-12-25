@@ -110,6 +110,7 @@ namespace OmenSuperHub {
           Controls.Add(page);
           page.Build();
           page.FinishBuild();
+          GuiHelp.Attach(page);
           _pages.Add(page);
         }
         _pagesBuilt = true;

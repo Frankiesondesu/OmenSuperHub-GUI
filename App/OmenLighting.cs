@@ -49,6 +49,26 @@ namespace OmenSuperHub {
     private static readonly Dictionary<LightingDevice, List<System.Windows.Media.Color>> _lastDeviceColors =
         new Dictionary<LightingDevice, List<System.Windows.Media.Color>>();
 
+    /// <summary>记录每个灯具最后一次下发的模式，供 Dojo 单独调亮度时重发完整命令（Dojo 没有独立亮度命令）。</summary>
+    private sealed class LastZoneState {
+      public bool Animation;
+      public List<System.Windows.Media.Color> Colors;
+      public byte Effect, Speed, Direction, Theme;
+      public List<System.Windows.Media.Color> CustomColors;
+    }
+    private static readonly Dictionary<LightingDevice, LastZoneState> _lastZoneState =
+        new Dictionary<LightingDevice, LastZoneState>();
+
+    /// <summary>OGH 对 Hanna 等机型的默认静态色板（FourZoneAni LightingData.DefaultStaticColors）。</summary>
+    public static System.Windows.Media.Color[] DefaultStaticColors() {
+      return new[] {
+        System.Windows.Media.Color.FromRgb(0xFA, 0xAC, 0x0F),
+        System.Windows.Media.Color.FromRgb(0xF9, 0x35, 0x0F),
+        System.Windows.Media.Color.FromRgb(0x71, 0x0F, 0xFA),
+        System.Windows.Media.Color.FromRgb(0x0F, 0x84, 0xFA)
+      };
+    }
+
     // ════════════ HID / MCU 设备操作 ═════════════════════════════════
     public static int OpenHidDevice(int pid, int vid, string interfaceString = "") {
       try {
@@ -264,6 +284,7 @@ namespace OmenSuperHub {
         throw new ArgumentException("必须提供 4 个颜色");
 
       _lastDeviceColors[device] = new List<System.Windows.Media.Color>(colors);
+      _lastZoneState[device] = new LastZoneState { Animation = false, Colors = new List<System.Windows.Media.Color>(colors) };
       byte target = device == LightingDevice.LightBar ? (byte)TargetDevice.LightBar : (byte)TargetDevice.FourZoneAni;
 
       switch (controlInterface) {
@@ -304,6 +325,10 @@ namespace OmenSuperHub {
       byte target = device == LightingDevice.LightBar ? (byte)TargetDevice.LightBar : (byte)TargetDevice.FourZoneAni;
 
       if (controlInterface == LightingControlInterface.Dojo) {
+        _lastZoneState[device] = new LastZoneState {
+          Animation = true, Effect = effectId, Speed = speed, Direction = direction, Theme = theme,
+          CustomColors = customColors != null ? new List<System.Windows.Media.Color>(customColors) : null
+        };
         byte[] data = new byte[128];
         data[0] = target;
         data[1] = effectId;
@@ -368,11 +393,18 @@ namespace OmenSuperHub {
         LightingControlInterface controlInterface = LightingControlInterface.BasicFourZone) {
       switch (controlInterface) {
         case LightingControlInterface.Dojo: {
-            byte target = device == LightingDevice.LightBar ? (byte)TargetDevice.LightBar : (byte)TargetDevice.FourZoneAni;
-            byte[] data = new byte[128];
-            data[0] = target;
-            data[3] = brightness;
-            SendOmenBiosWmi(11, data, 0, WMI_COMMAND_ID);
+            // Dojo 没有单独的“设亮度”命令（只填亮度的 11 号包等于静态黑色，会把颜色抹掉）。
+            // 官方 OGH 的做法是把亮度随静态/动画命令一起重发，这里按最后一次下发的模式重放。
+            LastZoneState st;
+            if (_lastZoneState.TryGetValue(device, out st) && st.Animation) {
+              SetZoneAnimation(device, st.Effect, st.Speed, st.Direction, st.Theme, st.CustomColors, brightness,
+                  LightingControlInterface.Dojo);
+            } else {
+              var cols = (st != null && st.Colors != null && st.Colors.Count == 4)
+                  ? st.Colors
+                  : new List<System.Windows.Media.Color>(DefaultStaticColors());
+              SetZoneStaticColor(device, cols, brightness, LightingControlInterface.Dojo);
+            }
             break;
           }
         case LightingControlInterface.BasicFourZone: {
@@ -392,6 +424,7 @@ namespace OmenSuperHub {
     }
 
     // ─── 状态读取（WMI 查询，供菜单显示，无硬件探测） ─────────────────
+    /// <summary>四分区旧协议（Basic）读颜色：commandType 2，颜色在 25 + i*3。</summary>
     public static System.Windows.Media.Color[] GetZoneStaticColor() {
       byte[] result = SendOmenBiosWmi(2, new byte[1] { 0 }, 128, WMI_COMMAND_ID);
       if (result == null || result.Length < 22) return null;
@@ -403,9 +436,46 @@ namespace OmenSuperHub {
       return colors;
     }
 
-    public static byte GetZoneBrightness() {
+    /// <summary>
+    /// Dojo 协议读颜色（与 OGH DojoLightingWmiHelperV2.BiosLightBarWmiCmd_GetLightColor 一致）：
+    /// command 0x20008，commandType 4，输入 {zone,0,0,0}，输出 4 字节 RGB，逐区读取。
+    /// </summary>
+    public static System.Windows.Media.Color[] GetDojoZoneStaticColor() {
+      var colors = new System.Windows.Media.Color[4];
+      for (int zone = 0; zone < 4; zone++) {
+        byte[] result = SendOmenBiosWmi(4, new byte[4] { (byte)zone, 0, 0, 0 }, 4, 0x20008);
+        if (result == null || result.Length < 3) return null;
+        colors[zone] = System.Windows.Media.Color.FromRgb(result[0], result[1], result[2]);
+      }
+      return colors;
+    }
+
+    public static System.Windows.Media.Color[] GetZoneStaticColor(LightingControlInterface iface) {
+      return iface == LightingControlInterface.Dojo ? GetDojoZoneStaticColor() : GetZoneStaticColor();
+    }
+
+    /// <summary>旧协议读亮度原始值（bit7 表示开启，0x80|level；关闭时为无 bit7 的值）。</summary>
+    public static bool TryGetZoneBrightness(out byte raw) {
       byte[] result = SendOmenBiosWmi(4, new byte[1] { 0 }, 128, WMI_COMMAND_ID);
-      return (result != null && result.Length > 0) ? result[0] : (byte)0;
+      if (result == null || result.Length == 0) { raw = 0; return false; }
+      raw = result[0];
+      return true;
+    }
+
+    public static byte GetZoneBrightness() {
+      byte raw;
+      return TryGetZoneBrightness(out raw) ? raw : (byte)0;
+    }
+
+    /// <summary>
+    /// 按协议解码亮度。Dojo 没有独立的亮度读取命令，沿用旧协议读取结果：
+    /// bit7 置位表示开启，取低 7 位为亮度；否则视为关闭（0）。
+    /// </summary>
+    public static byte GetZoneBrightness(LightingControlInterface iface) {
+      byte raw;
+      if (!TryGetZoneBrightness(out raw)) return 0;
+      if (iface != LightingControlInterface.Dojo) return raw;
+      return (raw & 0x80) != 0 ? (byte)Math.Min(100, raw & 0x7F) : (byte)0;
     }
 
     public static int GetCurrentAnimationEffect() {

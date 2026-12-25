@@ -337,6 +337,9 @@
         "💡同時控制PL1與PL2，選擇最大或過高的數值不一定生效，建議優先選擇合適的數值而不是無腦最大。",
         "💡 Controls both PL1 and PL2. Setting maximum or very high values may not take effect. Choose an appropriate value.");
 
+    public static string PerfSmartPowerEnable => T("智能功耗/风扇", "智慧功耗/風扇", "Smart Power/Fan");
+    public static string PerfPl4Label => T("PL4 峰值功耗（0 = 不设置）", "PL4 峰值功耗（0 = 不設定）", "PL4 Peak Power (0 = off)");
+
     public static string PerfTgpTip => T("💡关闭可降低GPU最大功耗。",
         "💡關閉可降低GPU最大功耗。",
         "💡 Disable to reduce GPU max power.");

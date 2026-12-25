@@ -20,8 +20,8 @@ namespace OmenSuperHub {
       private sealed class PagePerformance : PageBase {
         // CPU
         private Card _cpuCard, _loadLineCard, _voltageCard, _iccCard;
-        private ToggleSwitch _cpuLimitToggle;
-        private ModernSlider _cpuPowerSlider;
+        private ToggleSwitch _cpuLimitToggle, _smartPowerToggle;
+        private ModernSlider _cpuPowerSlider, _pl4Slider;
         private SegmentedControl _loadLineSeg;
         private ModernSlider _vCoreSlider, _vCacheSlider;
         private ModernButton _vCoreApply, _vCoreReset, _vCacheApply, _vCacheReset, _vCoreNotSet, _vCacheNotSet;
@@ -82,7 +82,7 @@ namespace OmenSuperHub {
           };
           _cpuCard.Controls.Add(_cpuLimitToggle);
 
-          _cpuPowerSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 10, Maximum = 254, Value = 100, Step = 1, Suffix = " W" };
+          _cpuPowerSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 10, Maximum = IsTwoBytePL4Supported() ? 300 : 254, Value = 100, Step = 1, Suffix = " W" };
           _cpuPowerSlider.ValueChanged += (s, e) => {
             if (_syncing) return;
             if (_cpuLimitToggle.Checked) GuiSetCpuPower(_cpuPowerSlider.Value);
@@ -92,6 +92,25 @@ namespace OmenSuperHub {
             if (_cpuLimitToggle.Checked) AfterGuiChange();
           };
           _cpuCard.Controls.Add(_cpuPowerSlider);
+
+          _smartPowerToggle = new ToggleSwitch { BackColor = Theme.Card, Text = Strings.PerfSmartPowerEnable };
+          _smartPowerToggle.CheckedChanged += (s, e) => {
+            if (_syncing) return;
+            GuiSetSmartPower(_smartPowerToggle.Checked);
+          };
+          _cpuCard.Controls.Add(_smartPowerToggle);
+
+          AddCardLabel(_cpuCard, Strings.PerfPl4Label, 11.5f, Theme.TextFaint, "lblPl4Hint", false, true);
+          _pl4Slider = new ModernSlider { BackColor = Theme.Card, Minimum = 0, Maximum = 254, Value = 0, Step = 1, Suffix = " W" };
+          _pl4Slider.ValueChanged += (s, e) => {
+            if (_syncing) return;
+            GuiSetPl4(_pl4Slider.Value);
+          };
+          _pl4Slider.DragCompleted += (s, e) => {
+            if (_syncing) return;
+            AfterGuiChange();
+          };
+          _cpuCard.Controls.Add(_pl4Slider);
         }
 
         private void BuildLoadLineCard() {
@@ -460,9 +479,9 @@ namespace OmenSuperHub {
 
           _cpuCard.Visible = isCPUPowerControlSupported;
           if (isCPUPowerControlSupported) {
-            _cpuCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(158));
+            _cpuCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(266));
             LayoutCpuCard(contentW);
-            y += 158 + gap;
+            y += 266 + gap;
           }
 
           bool hasLoadLine = IsLoadLineSupported();
@@ -533,6 +552,9 @@ namespace OmenSuperHub {
           _cpuCard.Controls["lblCpuHint"].SetBounds(Theme.S(18), Theme.S(34), Theme.S(w - 36), Theme.S(34));
           _cpuLimitToggle.SetBounds(Theme.S(18), Theme.S(74), Theme.S(220), Theme.S(30));
           _cpuPowerSlider.SetBounds(Theme.S(18), Theme.S(108), Theme.S(w - 36), Theme.S(36));
+          _smartPowerToggle.SetBounds(Theme.S(18), Theme.S(150), Theme.S(260), Theme.S(30));
+          _cpuCard.Controls["lblPl4Hint"].SetBounds(Theme.S(18), Theme.S(186), Theme.S(w - 36), Theme.S(22));
+          _pl4Slider.SetBounds(Theme.S(18), Theme.S(212), Theme.S(w - 36), Theme.S(36));
         }
 
         private void LayoutLoadLineCard(int w) {
@@ -844,8 +866,14 @@ namespace OmenSuperHub {
               } else if (limited) {
                 int watts;
                 string raw = cpuPower.Replace(" W", "").Trim();
-                if (int.TryParse(raw, out watts) && watts >= 10 && watts <= 254) _cpuPowerSlider.Value = watts;
+                if (int.TryParse(raw, out watts) && watts >= 10 && watts <= _cpuPowerSlider.Maximum) _cpuPowerSlider.Value = watts;
               }
+              _smartPowerToggle.SetCheckedSilent(smartPower == "on");
+              int pl4 = 0;
+              if (pl4Power != null && pl4Power.Contains(" W")) {
+                int.TryParse(pl4Power.Replace(" W", "").Trim(), out pl4);
+              }
+              _pl4Slider.Value = Math.Max(0, Math.Min(254, pl4));
             }
             // AC Load line
             if (IsLoadLineSupported()) {

@@ -132,7 +132,10 @@ namespace OmenSuperHub {
     static bool nvidiaApiAvailable = false; // HP NvidiaApi.dll 可用性，与 NVIDIA 硬件是否存在相互独立
     static string monitorRefreshRate = "low"; // 刷新频率：low=1s, high=0.25s
     static List<int> fanSpeedNow = new List<int> { 20, 20, 0 };
-    static float respondSpeed = 0.4f;
+    static float respondSpeed = 0.25f;
+    static float respondSpeedDown = 0.10f; // 降温方向的平滑系数（比升温慢），避免温度一掉风扇立刻降档
+    static int fanAppliedRpm = -1;         // 上一次下发给 EC 的目标转速（RPM）；-1 表示需要重新同步
+    static int fanResyncCount = 0;         // 稳态下 EC 实际转速与目标不一致的持续秒数
 
     static int? maxCPUTemp = null;
     static int? maxGPUTemp = null;
@@ -310,19 +313,10 @@ namespace OmenSuperHub {
         optimiseSchedule();
 
         // Main loop to query CPU and GPU temperature every second
-        fanControlTimer = new System.Threading.Timer((e) => {
-          if (fanControl != "auto") return;
-          int fanSpeed = GetFanSpeedForTemperature() / 100;
-          if (fanSpeed < 0) return;
-          int s0, s1;
-          lock (fanSpeedNow) { s0 = fanSpeedNow[0]; s1 = fanSpeedNow[1]; }
-          if (Math.Abs(fanSpeed - s0) > 1 || Math.Abs(fanSpeed - s1) > 1) {
-            SetFanLevel(fanSpeed, fanSpeed, Is3FanNb);
-            if (!monitorFan) {
-              lock (fanSpeedNow) { fanSpeedNow[0] = fanSpeed; fanSpeedNow[1] = fanSpeed; }
-            }
-          }
-        }, null, 100, 1000);
+        fanControlTimer = new System.Threading.Timer((e) => FanAutoTick(), null, 100, 1000);
+
+        // 智能功耗/温度保护循环（每 2 秒评估一次，内部自带 3 秒节流）
+        smartPowerTimer = new System.Threading.Timer(e => SmartPowerTick(), null, 5000, 2000);
 
         checkFloatingTimer = new System.Windows.Forms.Timer();
         checkFloatingTimer.Interval = 100;
@@ -369,7 +363,8 @@ namespace OmenSuperHub {
           RunGuiSelfTest();
           return;
         }
-        if (args != null && Array.IndexOf(args, "--gui") >= 0) {
+        // 启动默认打开 GUI；传入 --minimized 可只驻留托盘
+        if (args == null || Array.IndexOf(args, "--minimized") < 0) {
           ShowMainWindow();
         }
         Application.Run();
@@ -801,10 +796,12 @@ namespace OmenSuperHub {
           // 首次收到数据时，初始化对应传感器的平滑温度
           if (!cpuTempReady) {
             smoothedCPUTemp = rawTempCPU;
+            displayCPUTemp = rawTempCPU;
             cpuTempReady = true;
           }
           if (!gpuTempReady && rawGotGPU) {
             smoothedGPUTemp = rawTempGPU;
+            displayGPUTemp = rawTempGPU;
             gpuTempReady = true;
           }
           if (!rawGotGPU) {
@@ -1409,6 +1406,10 @@ namespace OmenSuperHub {
     // 用于风扇查表的平滑温度（受高中低档影响）
     static float smoothedCPUTemp = 50f;
     static float smoothedGPUTemp = 40f;
+    // 用于界面显示的温度（额外做约 5 秒时间常数的平滑，抑制 CPU 瞬时负载造成的剧烈跳动）
+    static float displayCPUTemp = 50f;
+    static float displayGPUTemp = 40f;
+    static DateTime displayTempLastTime = DateTime.MinValue;
 
     static void QueryHardware() {
       // 防止定时器重入：上次查询未完成时直接跳过本次
@@ -1435,19 +1436,34 @@ namespace OmenSuperHub {
         }
       }
 
-      // 每次调用都直接平滑（不再做1s均值），风扇响应速度由respondSpeed本身控制
+      // 每次调用都直接平滑（不再做1s均值），风扇响应速度由 respondSpeed 控制
+      // 升温与降温使用不同系数：升温跟得快，降温跟得慢（热惯性），避免温度一掉风扇就立刻降到最低
       if (monitorCPU && cpuTempReady) {
-        smoothedCPUTemp = tempCPU * respondSpeed + smoothedCPUTemp * (1.0f - respondSpeed);
+        float a = tempCPU >= smoothedCPUTemp ? respondSpeed : respondSpeedDown;
+        smoothedCPUTemp = tempCPU * a + smoothedCPUTemp * (1.0f - a);
       }
       if (monitorGPU && gpuTempReady) {
-        smoothedGPUTemp = rawTempGPU * respondSpeed + smoothedGPUTemp * (1.0f - respondSpeed);
+        float a = rawTempGPU >= smoothedGPUTemp ? respondSpeed : respondSpeedDown;
+        smoothedGPUTemp = rawTempGPU * a + smoothedGPUTemp * (1.0f - a);
+      }
+
+      // 界面显示温度：按时间常数约 5 秒做平滑，避免 1 秒采样下 CPU 温度来回大跳
+      DateTime nowTemp = DateTime.UtcNow;
+      double dtSec = displayTempLastTime == DateTime.MinValue ? 1.0 : (nowTemp - displayTempLastTime).TotalSeconds;
+      displayTempLastTime = nowTemp;
+      float displayAlpha = (float)Math.Max(0.05, Math.Min(1.0, dtSec / 5.0));
+      if (monitorCPU && cpuTempReady) {
+        displayCPUTemp = tempCPU * displayAlpha + displayCPUTemp * (1.0f - displayAlpha);
+      }
+      if (monitorGPU && gpuTempReady) {
+        displayGPUTemp = rawTempGPU * displayAlpha + displayGPUTemp * (1.0f - displayAlpha);
       }
 
       // 根据显示方式决定展示原始值或平滑值
       if (monitorCPU && cpuTempReady)
-        CPUTemp = (tempDisplayMode == "raw") ? tempCPU : smoothedCPUTemp;
+        CPUTemp = (tempDisplayMode == "raw") ? tempCPU : displayCPUTemp;
       if (monitorGPU && gpuTempReady)
-        GPUTemp = (tempDisplayMode == "raw") ? rawTempGPU : smoothedGPUTemp;
+        GPUTemp = (tempDisplayMode == "raw") ? rawTempGPU : displayGPUTemp;
 
       int currentMaxCPUTemp = maxCPUTemp ?? 97;
       if (autoFanProtect == "on" && platformMaxFanSpeed.HasValue && (monitorCPU || monitorGPU) && smoothedCPUTemp > currentMaxCPUTemp - 2 && fanControl.Contains(" RPM")) {
@@ -1469,7 +1485,7 @@ namespace OmenSuperHub {
           // 再切换为自动风扇控制
           fanControl = "auto";
           SetMaxFanSpeedOff();
-          fanControlTimer.Change(0, 1000);
+          StartFanAutoTimer();
           UpdateCheckedState("fanControlGroup", Strings.FanAuto);
           SaveConfig("FanControl");
 
@@ -1569,6 +1585,80 @@ namespace OmenSuperHub {
       int upperSpeed = tempFanMap[upperKey];
       float interpolated = lowerSpeed + (upperSpeed - lowerSpeed) * (temperature - lowerKey) / (upperKey - lowerKey);
       return (int)interpolated;
+    }
+
+    /// <summary>按“风扇响应速度”设置升温/降温平滑系数（降温始终比升温慢）。</summary>
+    static void SetFanResponseCoeffs(string sensitivity) {
+      switch (sensitivity) {
+        case "realtime": respondSpeed = 0.5f; respondSpeedDown = 0.15f; break;
+        case "high": respondSpeed = 0.25f; respondSpeedDown = 0.10f; break;
+        case "medium": respondSpeed = 0.10f; respondSpeedDown = 0.06f; break;
+        default: respondSpeed = 0.05f; respondSpeedDown = 0.04f; break;
+      }
+    }
+
+    /// <summary>启动自动风扇循环，并重置转速斜坡状态（从当前实际转速重新起步）。</summary>
+    static void StartFanAutoTimer() {
+      fanAppliedRpm = -1;
+      fanResyncCount = 0;
+      fanControlTimer.Change(0, 1000);
+    }
+
+    /// <summary>
+    /// 自动风扇每秒执行一次。目标转速来自曲线（经平滑温度查表）与智能风扇下限，
+    /// 输出端加死区 + 升降速率限制：升温快升、降温慢降，避免风扇在“很吵”和“没声音”之间来回跳。
+    /// </summary>
+    static void FanAutoTick() {
+      try {
+        if (fanControl != "auto") return;
+        int target = GetFanSpeedForTemperature();
+        if (target < 0) return;                       // 温度还没准备好
+        target = (target / 100) * 100;                // EC 档位粒度为 100 RPM
+
+        if (fanAppliedRpm < 0) {
+          int cur;
+          lock (fanSpeedNow) { cur = Math.Max(fanSpeedNow[0], fanSpeedNow[1]) * 100; }
+          // 首次启动：如果当前实际转速更接近目标就直接对齐，否则从实际转速开始缓慢过渡
+          fanAppliedRpm = cur > 0 ? cur : target;
+          if (Math.Abs(target - fanAppliedRpm) < 100) fanAppliedRpm = target;
+          fanResyncCount = 0;
+        }
+
+        int delta = target - fanAppliedRpm;
+        if (Math.Abs(delta) < 100) {
+          // 稳态：如果 EC 实际转速与目标差距很大且持续 3 秒，重发一次命令（例如系统恢复后 EC 被重置）
+          int actualLevel;
+          lock (fanSpeedNow) { actualLevel = Math.Max(fanSpeedNow[0], fanSpeedNow[1]); }
+          if (monitorFan && Math.Abs(actualLevel - fanAppliedRpm / 100) > 2) {
+            if (++fanResyncCount >= 3) {
+              int lv = fanAppliedRpm / 100;
+              SetFanLevel(lv, lv, Is3FanNb);
+              fanResyncCount = 0;
+            }
+          } else fanResyncCount = 0;
+          return;
+        }
+        fanResyncCount = 0;
+
+        // 速率限制：升温最多 +300 RPM/s（接近温度上限时 +800 RPM/s），降温最多 -100 RPM/s
+        int upRate = 300, downRate = 100;
+        int limit = maxCPUTemp ?? 97;
+        if (monitorCPU && cpuTempReady && smoothedCPUTemp >= limit - 8) upRate = 800;
+        int step = Math.Max(-downRate, Math.Min(upRate, delta));
+        if (step > 0 && step < 100) step = 100;
+        if (step < 0 && step > -100) step = -100;
+
+        int next = Math.Max(0, fanAppliedRpm + step);
+        int level = next / 100;
+        if (level > 255) level = 255;
+        SetFanLevel(level, level, Is3FanNb);
+        fanAppliedRpm = level * 100;
+        if (!monitorFan) {
+          lock (fanSpeedNow) { fanSpeedNow[0] = level; fanSpeedNow[1] = level; }
+        }
+      } catch (Exception ex) {
+        Logger.Error("FanAutoTick: " + ex.Message);
+      }
     }
 
     // 根据 floatingBarScreen 获取目标显示器，找不到时回退主屏幕

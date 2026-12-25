@@ -326,22 +326,22 @@ namespace OmenSuperHub {
       ToolStripMenuItem respondSpeedMenu = new ToolStripMenuItem(Strings.FanResponseSpeed);
       respondSpeedMenu.DropDownItems.Add(CreateMenuItem(Strings.FanRespRealtime, "tempSensitivityGroup", (s, e) => {
         tempSensitivity = "realtime";
-        respondSpeed = 1;
+        SetFanResponseCoeffs(tempSensitivity);
         SaveConfig("TempSensitivity");
       }, false));
       respondSpeedMenu.DropDownItems.Add(CreateMenuItem(Strings.FanRespHigh, "tempSensitivityGroup", (s, e) => {
         tempSensitivity = "high";
-        respondSpeed = 0.4f;
+        SetFanResponseCoeffs(tempSensitivity);
         SaveConfig("TempSensitivity");
       }, true));
       respondSpeedMenu.DropDownItems.Add(CreateMenuItem(Strings.FanRespMedium, "tempSensitivityGroup", (s, e) => {
         tempSensitivity = "medium";
-        respondSpeed = 0.1f;
+        SetFanResponseCoeffs(tempSensitivity);
         SaveConfig("TempSensitivity");
       }, false));
       respondSpeedMenu.DropDownItems.Add(CreateMenuItem(Strings.FanRespLow, "tempSensitivityGroup", (s, e) => {
         tempSensitivity = "low";
-        respondSpeed = 0.04f;
+        SetFanResponseCoeffs(tempSensitivity);
         SaveConfig("TempSensitivity");
       }, false));
       fanConfigMenu.DropDownItems.Add(respondSpeedMenu);
@@ -394,7 +394,7 @@ namespace OmenSuperHub {
       fanControlMenu.DropDownItems.Add(CreateMenuItem(Strings.FanAuto, "fanControlGroup", (s, e) => {
         fanControl = "auto";
         SetMaxFanSpeedOff();
-        fanControlTimer.Change(0, 1000);
+        StartFanAutoTimer();
         SaveConfig("FanControl");
       }, true));
       fanControlMenu.DropDownItems.Add(CreateMenuItem(Strings.FanMax, "fanControlGroup", (s, e) => {
@@ -928,11 +928,11 @@ namespace OmenSuperHub {
 
       // ---- 灯光控制 ----
       if (kbType >= 0) {
-        byte brightness = GetZoneBrightness();
-        var colors = GetZoneStaticColor();
-        ToolStripMenuItem lightingControlMenu = new ToolStripMenuItem(Strings.LightingControl);
         if (supportDojo)
           kbControlInterface = LightingControlInterface.Dojo;
+        byte brightness = GetZoneBrightness(kbControlInterface);
+        var colors = GetZoneStaticColor(kbControlInterface);
+        ToolStripMenuItem lightingControlMenu = new ToolStripMenuItem(Strings.LightingControl);
 
         // ---------- 四分区/单分区键盘 ----------
         if (kbType > 0) {
@@ -1002,8 +1002,8 @@ namespace OmenSuperHub {
 
         // 每次打开菜单时刷新状态
         lightingControlMenu.DropDownOpening += (s, e) => {
-          byte b = GetZoneBrightness();
-          var c = GetZoneStaticColor();
+          byte b = GetZoneBrightness(kbControlInterface);
+          var c = GetZoneStaticColor(kbControlInterface);
 
           brightnessItem.Text = $"{Strings.LightingBrightnessStatus}: {b}%";
 
@@ -1801,7 +1801,7 @@ namespace OmenSuperHub {
 
       // ── 亮度 ────────────────────────────────────────────────────────
       ToolStripMenuItem brightnessMenu = new ToolStripMenuItem(Strings.LightingBrightness);
-      byte currentBrightness = GetZoneBrightness();
+      byte currentBrightness = GetZoneBrightness(iface);
       for (int b = 0; b <= 100; b += 25) {
         byte curB = (byte)b;
         var brightnessItem = new ToolStripMenuItem($"{b}%") {
@@ -1857,7 +1857,7 @@ namespace OmenSuperHub {
         colorItem.Click += (sender, args) => {
           LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
           var c = System.Windows.Media.Color.FromRgb(localColor.r, localColor.g, localColor.b);
-          SetZoneStaticColor(device, new List<System.Windows.Media.Color> { c, c, c, c }, GetZoneBrightness(), ci);
+          SetZoneStaticColor(device, new List<System.Windows.Media.Color> { c, c, c, c }, GetZoneBrightness(ci), ci);
           if (isKeyboard) { zoneGlobalColorSel_Keyboard = localColor.name; for (int z = 0; z < 4; z++) zoneColorSel_Keyboard[z] = localColor.name; } else { zoneGlobalColorSel_LightBar = localColor.name; for (int z = 0; z < 4; z++) zoneColorSel_LightBar[z] = localColor.name; }
           SaveConfig("ZoneColor");
           foreach (ToolStripMenuItem mi in allZonesMenu.DropDownItems.OfType<ToolStripMenuItem>())
@@ -1871,7 +1871,7 @@ namespace OmenSuperHub {
           if (cd.ShowDialog() == DialogResult.OK) {
             LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
             var c = System.Windows.Media.Color.FromRgb(cd.Color.R, cd.Color.G, cd.Color.B);
-            SetZoneStaticColor(device, new List<System.Windows.Media.Color> { c, c, c, c }, GetZoneBrightness(), ci);
+            SetZoneStaticColor(device, new List<System.Windows.Media.Color> { c, c, c, c }, GetZoneBrightness(ci), ci);
             if (isKeyboard) { zoneGlobalColorSel_Keyboard = null; for (int z = 0; z < 4; z++) zoneColorSel_Keyboard[z] = null; } else { zoneGlobalColorSel_LightBar = null; for (int z = 0; z < 4; z++) zoneColorSel_LightBar[z] = null; }
             SaveConfig("ZoneColor");
             foreach (ToolStripMenuItem mi in allZonesMenu.DropDownItems.OfType<ToolStripMenuItem>())
@@ -1894,11 +1894,11 @@ namespace OmenSuperHub {
           };
           zoneColorItem.Click += (sender, args) => {
             LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
-            var currentColors = GetZoneStaticColor()?.ToList();
+            var currentColors = GetZoneStaticColor(ci)?.ToList();
             if (currentColors == null || currentColors.Count != 4)
               currentColors = Enumerable.Repeat(System.Windows.Media.Color.FromRgb(0, 0, 0), 4).ToList();
             currentColors[zoneIndex] = System.Windows.Media.Color.FromRgb(localColor.r, localColor.g, localColor.b);
-            SetZoneStaticColor(device, currentColors, GetZoneBrightness(), ci);
+            SetZoneStaticColor(device, currentColors, GetZoneBrightness(ci), ci);
             if (isKeyboard) { zoneColorSel_Keyboard[zoneIndex] = localColor.name; zoneGlobalColorSel_Keyboard = null; } else { zoneColorSel_LightBar[zoneIndex] = localColor.name; zoneGlobalColorSel_LightBar = null; }
             SaveConfig("ZoneColor");
             foreach (ToolStripMenuItem mi in zoneMenu.DropDownItems.OfType<ToolStripMenuItem>())
@@ -1911,11 +1911,11 @@ namespace OmenSuperHub {
           using (ColorDialog cd = new ColorDialog { FullOpen = true }) {
             if (cd.ShowDialog() == DialogResult.OK) {
               LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
-              var currentColors = GetZoneStaticColor()?.ToList();
+              var currentColors = GetZoneStaticColor(ci)?.ToList();
               if (currentColors == null || currentColors.Count != 4)
                 currentColors = Enumerable.Repeat(System.Windows.Media.Color.FromRgb(0, 0, 0), 4).ToList();
               currentColors[zoneIndex] = System.Windows.Media.Color.FromRgb(cd.Color.R, cd.Color.G, cd.Color.B);
-              SetZoneStaticColor(device, currentColors, GetZoneBrightness(), ci);
+              SetZoneStaticColor(device, currentColors, GetZoneBrightness(ci), ci);
               if (isKeyboard) { zoneColorSel_Keyboard[zoneIndex] = null; zoneGlobalColorSel_Keyboard = null; } else { zoneColorSel_LightBar[zoneIndex] = null; zoneGlobalColorSel_LightBar = null; }
               SaveConfig("ZoneColor");
               foreach (ToolStripMenuItem mi in zoneMenu.DropDownItems.OfType<ToolStripMenuItem>())
@@ -1957,7 +1957,7 @@ namespace OmenSuperHub {
             currentAnimEffect = localAnim.id;
             LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
             SetZoneAnimation(device, currentAnimEffect, currentAnimSpeed, currentAnimDirection, currentAnimTheme,
-                currentAnimTheme == 4 ? GetZoneStaticColor()?.ToList() : null, GetZoneBrightness(), ci);
+                currentAnimTheme == 4 ? GetZoneStaticColor(ci)?.ToList() : null, GetZoneBrightness(ci), ci);
             foreach (ToolStripMenuItem mi in effectMenu.DropDownItems.OfType<ToolStripMenuItem>())
               mi.Checked = (mi == animItem);
           };
@@ -1978,7 +1978,7 @@ namespace OmenSuperHub {
             currentAnimSpeed = localSp.val;
             LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
             SetZoneAnimation(device, currentAnimEffect, currentAnimSpeed, currentAnimDirection, currentAnimTheme,
-                currentAnimTheme == 4 ? GetZoneStaticColor()?.ToList() : null, GetZoneBrightness(), ci);
+                currentAnimTheme == 4 ? GetZoneStaticColor(ci)?.ToList() : null, GetZoneBrightness(ci), ci);
             foreach (ToolStripMenuItem mi in speedMenu.DropDownItems.OfType<ToolStripMenuItem>())
               mi.Checked = (mi == speedItem);
           };
@@ -1999,7 +1999,7 @@ namespace OmenSuperHub {
               currentAnimDirection = localD.val;
               LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
               SetZoneAnimation(device, currentAnimEffect, currentAnimSpeed, currentAnimDirection, currentAnimTheme,
-                  currentAnimTheme == 4 ? GetZoneStaticColor()?.ToList() : null, GetZoneBrightness(), ci);
+                  currentAnimTheme == 4 ? GetZoneStaticColor(ci)?.ToList() : null, GetZoneBrightness(ci), ci);
               foreach (ToolStripMenuItem mi in dirMenu.DropDownItems.OfType<ToolStripMenuItem>())
                 mi.Checked = (mi == dirItem);
             };
@@ -2020,7 +2020,7 @@ namespace OmenSuperHub {
               currentAnimTheme = localT.val;
               LightingControlInterface ci = isKeyboard ? kbControlInterface : lbControlInterface;
               SetZoneAnimation(device, currentAnimEffect, currentAnimSpeed, currentAnimDirection, currentAnimTheme,
-                  currentAnimTheme == 4 ? GetZoneStaticColor()?.ToList() : null, GetZoneBrightness(), ci);
+                  currentAnimTheme == 4 ? GetZoneStaticColor(ci)?.ToList() : null, GetZoneBrightness(ci), ci);
               foreach (ToolStripMenuItem mi in themeMenu.DropDownItems.OfType<ToolStripMenuItem>())
                 mi.Checked = (mi == themeItem);
             };

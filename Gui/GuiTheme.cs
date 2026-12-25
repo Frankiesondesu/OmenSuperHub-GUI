@@ -213,6 +213,8 @@ namespace OmenSuperHub.Gui {
 
   /// <summary>自绘控件基类：双缓冲、不抢占焦点、统一缩放。</summary>
   internal abstract class CanvasControl : Control {
+    /// <summary>鼠标悬停时显示的说明文字（为空时由 GuiHelp 自动按邻近标签匹配）。</summary>
+    public string Help;
     protected CanvasControl() {
       SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
@@ -762,12 +764,14 @@ namespace OmenSuperHub.Gui {
     public float Min = 0f;
     public string Unit = "";
     public bool ShowLegend = true;
+    /// <summary>true 时按数据范围自动取整缩放（适合温度这类波动范围小的曲线）。</summary>
+    public bool AutoRange = false;
 
     public LineChart() {
       BackColor = Theme.Bg;
       _fAxis = Theme.FontPx(10.5f);
-      _fLegend = Theme.FontPx(11.5f);
-      _fLegendVal = Theme.FontPx(11.5f, FontStyle.Bold);
+      _fLegend = Theme.FontPx(12.5f);
+      _fLegendVal = Theme.FontPx(12.5f, FontStyle.Bold);
     }
 
     public void AddSeries(string name, Color color) {
@@ -793,19 +797,37 @@ namespace OmenSuperHub.Gui {
       Invalidate();
     }
 
-    private float CurrentMax() {
-      if (FixedMax > 0f) return FixedMax;
-      float m = 0f;
+    private void GetRange(out float min, out float max) {
+      min = Min;
+      if (FixedMax > 0f) { max = FixedMax; return; }
+      float m = float.MinValue, mn = float.MaxValue;
+      bool any = false;
       for (int i = 0; i < _series.Count; i++) {
         var s = _series[i];
         for (int j = 0; j < s.Count; j++) {
           float v = s.Values[j];
-          if (!float.IsNaN(v) && v > m) m = v;
+          if (float.IsNaN(v)) continue;
+          any = true;
+          if (v > m) m = v;
+          if (v < mn) mn = v;
         }
       }
-      float nice = 100f;
-      while (nice < m * 1.18f) nice += 50f;
-      return nice;
+      if (!any) { min = 0f; max = 100f; return; }
+      if (AutoRange) {
+        // 温度这类小范围波动：按数据范围取整，并留出上下边距，让变化更明显
+        min = (float)Math.Floor((mn - 3f) / 10f) * 10f;
+        if (min < 0f) min = 0f;
+        max = (float)Math.Ceiling((m + 3f) / 10f) * 10f;
+        if (max - min < 20f) max = min + 20f;
+        return;
+      }
+      // 功耗：从 0 起，挑一个刚好容纳峰值的刻度
+      float[] steps = { 20f, 40f, 50f, 60f, 80f, 100f, 150f, 200f, 250f, 300f, 400f, 500f };
+      max = 500f;
+      for (int i = 0; i < steps.Length; i++) {
+        if (steps[i] >= m * 1.2f) { max = steps[i]; break; }
+      }
+      min = 0f;
     }
 
     protected override void OnPaint(PaintEventArgs e) {
@@ -816,28 +838,30 @@ namespace OmenSuperHub.Gui {
       Theme.FillRound(g, Theme.Card, new RectangleF(0, 0, w, h), 14f);
       Theme.StrokeRound(g, Theme.CardBorder, new RectangleF(0.5f, 0.5f, w - 1f, h - 1f), 14f, 1f);
 
-      float left = 42f, right = 14f, top = ShowLegend ? 34f : 14f, bottom = 16f;
+      float left = 42f, right = 14f, top = ShowLegend ? 38f : 14f, bottom = 16f;
       float pw = Math.Max(10f, w - left - right);
       float ph = Math.Max(10f, h - top - bottom);
-      float max = CurrentMax();
-      if (max <= Min) max = Min + 1f;
+      float min, max;
+      GetRange(out min, out max);
+      if (max <= min) max = min + 1f;
+      if (min < 0f) min = 0f;
 
       // 图例
       if (ShowLegend) {
         float lx = left;
         for (int i = 0; i < _series.Count; i++) {
           var s = _series[i];
-          Theme.FillCircle(g, s.Color, lx + 4f, 17f, 4f);
+          Theme.FillCircle(g, s.Color, lx + 5f, 19f, 5f);
           string name = s.Name;
-          Theme.DrawText(g, name, _fLegend, Theme.TextDim, new RectangleF(lx + 13f, 6f, 120f, 22f), StringAlignment.Near, StringAlignment.Center);
+          Theme.DrawText(g, name, _fLegend, Theme.TextDim, new RectangleF(lx + 16f, 6f, 120f, 26f), StringAlignment.Near, StringAlignment.Center);
           float nw = Theme.MeasureWidth(g, name, _fLegend);
           string val = "--";
           if (s.Count > 0) {
             float cur = s.Values[s.Count - 1];
             if (!float.IsNaN(cur)) val = cur.ToString("0") + Unit;
           }
-          Theme.DrawText(g, val, _fLegendVal, s.Color, new RectangleF(lx + 17f + nw, 6f, 70f, 22f), StringAlignment.Near, StringAlignment.Center);
-          lx += 17f + nw + Theme.MeasureWidth(g, val, _fLegendVal) + 22f;
+          Theme.DrawText(g, val, _fLegendVal, s.Color, new RectangleF(lx + 20f + nw, 6f, 80f, 26f), StringAlignment.Near, StringAlignment.Center);
+          lx += 20f + nw + Theme.MeasureWidth(g, val, _fLegendVal) + 24f;
         }
       }
 
@@ -847,7 +871,7 @@ namespace OmenSuperHub.Gui {
         for (int i = 0; i <= 4; i++) {
           float y = top + ph - ph * i / 4f;
           g.DrawLine(gridPen, left, y, left + pw, y);
-          float v = Min + (max - Min) * i / 4f;
+          float v = min + (max - min) * i / 4f;
           string label = v.ToString("0");
           Theme.DrawText(g, label, _fAxis, Theme.TextFaint, new RectangleF(0, y - 8f, left - 6f, 16f), StringAlignment.Far, StringAlignment.Center);
         }
@@ -859,25 +883,39 @@ namespace OmenSuperHub.Gui {
         var s = _series[si];
         if (s.Count < 2) { if (s.Count == 1 && !float.IsNaN(s.Values[0])) anyData = true; continue; }
         using (var path = new GraphicsPath())
-        using (var pen = new Pen(s.Color, 2.2f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) {
+        using (var fill = new GraphicsPath())
+        using (var pen = new Pen(s.Color, 3.2f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) {
           bool started = false;
           float lastX = 0f, lastY = 0f;
+          float firstX = 0f, firstY = 0f;
           for (int j = 0; j < s.Count; j++) {
             float v = s.Values[j];
             if (float.IsNaN(v)) { started = false; continue; }
             float x = left + pw * (Capacity - s.Count + j) / (float)(Capacity - 1);
-            float y = top + ph - ph * (v - Min) / (max - Min);
+            float y = top + ph - ph * (v - min) / (max - min);
             if (y < top) y = top;
             if (y > top + ph) y = top + ph;
-            if (!started) { path.StartFigure(); started = true; }
-            else path.AddLine(lastX, lastY, x, y);
+            if (!started) {
+              path.StartFigure(); fill.StartFigure();
+              fill.AddLine(x, top + ph, x, y);
+              firstX = x; firstY = y;
+              started = true;
+            } else {
+              path.AddLine(lastX, lastY, x, y);
+              fill.AddLine(lastX, lastY, x, y);
+            }
             lastX = x; lastY = y;
             anyData = true;
           }
+          if (started) {
+            fill.AddLine(lastX, lastY, lastX, top + ph);
+            fill.CloseFigure();
+            using (var brush = new SolidBrush(Theme.A(s.Color, 30))) g.FillPath(brush, fill);
+          }
           g.DrawPath(pen, path);
           if (started) {
-            Theme.FillCircle(g, s.Color, lastX, lastY, 3.4f);
-            Theme.FillCircle(g, Theme.Card, lastX, lastY, 1.4f);
+            Theme.FillCircle(g, s.Color, lastX, lastY, 4.6f);
+            Theme.FillCircle(g, Theme.Card, lastX, lastY, 2.0f);
           }
         }
       }
