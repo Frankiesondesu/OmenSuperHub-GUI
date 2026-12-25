@@ -1400,6 +1400,11 @@ namespace OmenSuperHub {
       if (item != null)
         UpdateCheckedState("presetsGroup", null, item);
       ApplyPresetSettings(targetPreset);                                 // 应用到硬件 + 刷新其余菜单
+      // 切换预设后重置智能功耗节流状态，避免沿用上一个档位的 PL1 快照
+      smartLastPl1 = -1;
+      smartLastApply = DateTime.MinValue;
+      smartGaming = false;
+      smartGpuPowerEma = 0f;
       SyncWindowsPowerMode(targetPreset);                                // 同步 Windows 11 电源模式
       UpdateTrayIconText();
       UpdateFloatingText();

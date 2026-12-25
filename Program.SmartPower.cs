@@ -140,15 +140,23 @@ namespace OmenSuperHub {
       }
     }
 
+    /// <summary>智能功耗只在强性能预设生效；省电/轻度/均衡/GPU优先完全不受干扰。</summary>
+    static bool IsSmartPowerAllowedPreset(string key) {
+      return key == "PresetExtreme" || key == "PresetPerformance";
+    }
+
     /// <summary>
     /// 智能功耗主循环：按官方 OGH 的规则动态收紧 PL1 上限
     /// 1) 整机额定功率 − GPU 平均功耗×系数；2) GPU 高负载时套用游戏档上限；
     /// 3) PCH / VR 过热时回退到默认上限（带温度回差）。
+    /// 只收紧、绝不抬高，且仅在强性能档生效，避免省电档被抬高与功率来回震荡。
     /// </summary>
     static void SmartPowerTick() {
       try {
-        if (smartPower != "on" || !isCPUPowerControlSupported || platformSettings == null) return;
-        if ((DateTime.UtcNow - smartLastApply).TotalSeconds < 5) return;
+        if (smartPower != "on" || !IsSmartPowerAllowedPreset(currentPreset) ||
+            !isCPUPowerControlSupported || platformSettings == null) return;
+        // 至少 30 秒才评估一次，且每次调整后保持 30 秒，避免 GPU 在阈值附近抖动导致 PL1 来回切
+        if ((DateTime.UtcNow - smartLastApply).TotalSeconds < 30) return;
 
         if ((DateTime.UtcNow - smartLastSensor).TotalSeconds >= 5) {
           smartLastSensor = DateTime.UtcNow;
@@ -183,9 +191,9 @@ namespace OmenSuperHub {
           double dyn = ps.AdapterPeakPower - gpuSmooth * ratio;
           if (dyn >= 10 && dyn < cap) cap = (int)dyn;
         }
-        // 2) GPU 高负载（游戏）档（带滞回：≥25W 进入，<20W 退出）
-        if (!smartGaming && gpuSmooth >= 25) smartGaming = true;
-        else if (smartGaming && gpuSmooth < 20) smartGaming = false;
+        // 2) GPU 高负载（游戏）档（放宽滞回：≥35W 进入，<15W 退出，且 GPU 平滑更慢）
+        if (!smartGaming && gpuSmooth >= 35) smartGaming = true;
+        else if (smartGaming && gpuSmooth < 15) smartGaming = false;
         if (smartGaming && ps.NbPL1UpperBoundGaming > 0 && cap > ps.NbPL1UpperBoundGaming)
           cap = ps.NbPL1UpperBoundGaming;
         // 3) PCH 过热（回差）
@@ -213,11 +221,13 @@ namespace OmenSuperHub {
         }
 
         int minCap = ps.UnleashedModeMinPL1 > 0 ? ps.UnleashedModeMinPL1 : 10;
+        if (minCap > baseCap) minCap = baseCap; // 铁规矩：绝不把预设功率抬高（否则省电档会被抬到 35W）
         if (cap < minCap) cap = minCap;
+        if (cap > baseCap) cap = baseCap;
         if (cap > 254) cap = 254;
 
-        // 死区 4W，避免小波动反复写 PL1 造成温度/风扇来回摆动
-        if (smartLastPl1 < 0 || Math.Abs(cap - smartLastPl1) >= 4) {
+        // 死区 8W，避免小波动反复写 PL1 造成温度/风扇来回摆动
+        if (smartLastPl1 < 0 || Math.Abs(cap - smartLastPl1) >= 8) {
           smartLastPl1 = cap;
           smartLastApply = DateTime.UtcNow;
           SetCpuPowerLimit((byte)cap);
@@ -234,7 +244,7 @@ namespace OmenSuperHub {
     /// 功耗与温度判定都带回差，档位只在跨过回差边界时才变化，不会在阈值附近来回跳。
     /// </summary>
     static int SmartFanMinRpm() {
-      if (smartPower != "on" || platformSettings == null) return 0;
+      if (smartPower != "on" || !IsSmartPowerAllowedPreset(currentPreset) || platformSettings == null) return 0;
       var ps = platformSettings;
 
       // 总功耗平滑（约 10 秒时间常数），避免瞬时功耗波动直接变成转速跳变

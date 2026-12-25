@@ -99,6 +99,7 @@ namespace OmenSuperHub {
             GuiSetSmartPower(_smartPowerToggle.Checked);
           };
           _cpuCard.Controls.Add(_smartPowerToggle);
+          AddCardLabel(_cpuCard, Strings.PerfSmartPowerTip, 10.5f, Theme.TextFaint, "lblSmartTip", false, true);
 
           AddCardLabel(_cpuCard, Strings.PerfPl4Label, 11.5f, Theme.TextFaint, "lblPl4Hint", false, true);
           _pl4Slider = new ModernSlider { BackColor = Theme.Card, Minimum = 0, Maximum = 254, Value = 0, Step = 1, Suffix = " W" };
@@ -553,6 +554,7 @@ namespace OmenSuperHub {
           _cpuLimitToggle.SetBounds(Theme.S(18), Theme.S(74), Theme.S(220), Theme.S(30));
           _cpuPowerSlider.SetBounds(Theme.S(18), Theme.S(108), Theme.S(w - 36), Theme.S(36));
           _smartPowerToggle.SetBounds(Theme.S(18), Theme.S(150), Theme.S(260), Theme.S(30));
+          _cpuCard.Controls["lblSmartTip"].SetBounds(Theme.S(290), Theme.S(150), Theme.S(w - 308), Theme.S(30));
           _cpuCard.Controls["lblPl4Hint"].SetBounds(Theme.S(18), Theme.S(186), Theme.S(w - 36), Theme.S(22));
           _pl4Slider.SetBounds(Theme.S(18), Theme.S(212), Theme.S(w - 36), Theme.S(36));
         }

@@ -338,6 +338,9 @@
         "💡 Controls both PL1 and PL2. Setting maximum or very high values may not take effect. Choose an appropriate value.");
 
     public static string PerfSmartPowerEnable => T("智能功耗/风扇", "智慧功耗/風扇", "Smart Power/Fan");
+    public static string PerfSmartPowerTip => T("💡 仅在「极致性能」「性能模式」生效，且只会降低功率不会抬高；省电/轻度/均衡档不受影响。",
+        "💡 僅在「極致性能」「效能模式」生效，且只會降低功率不會抬高；省電/輕度/均衡檔不受影響。",
+        "💡 Only active in Extreme/Performance presets, and only lowers power (never raises it). Power Saver/Light/Balanced are unaffected.");
     public static string PerfPl4Label => T("PL4 峰值功耗（0 = 不设置）", "PL4 峰值功耗（0 = 不設定）", "PL4 Peak Power (0 = off)");
 
     public static string PerfTgpTip => T("💡关闭可降低GPU最大功耗。",
