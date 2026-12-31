@@ -241,31 +241,14 @@ namespace OmenSuperHub.Gui {
     public float Radius = 14f;
     public Color FillColor = Theme.Card;
     public Color BorderColor = Theme.CardBorder;
-    public bool HoverHighlight;
-    private bool _hover;
 
     public Card() { BackColor = Theme.Bg; }
-
-    public void SetHover(bool on) {
-      if (HoverHighlight && _hover != on) { _hover = on; Invalidate(); }
-    }
-
-    protected override void OnMouseEnter(EventArgs e) {
-      base.OnMouseEnter(e);
-      if (HoverHighlight) { _hover = true; Invalidate(); }
-    }
-
-    protected override void OnMouseLeave(EventArgs e) {
-      base.OnMouseLeave(e);
-      if (HoverHighlight) { _hover = false; Invalidate(); }
-    }
 
     protected override void OnPaint(PaintEventArgs e) {
       var g = e.Graphics;
       Prepare(g);
       g.Clear(Theme.Bg);
-      Color fill = _hover ? Theme.Mix(FillColor, Theme.CardHi, 0.6f) : FillColor;
-      Theme.FillRound(g, fill, new RectangleF(0, 0, W, H), Radius);
+      Theme.FillRound(g, FillColor, new RectangleF(0, 0, W, H), Radius);
       if (BorderColor.A > 0) Theme.StrokeRound(g, BorderColor, new RectangleF(0.5f, 0.5f, W - 1f, H - 1f), Radius, 1f);
     }
   }
@@ -412,6 +395,7 @@ namespace OmenSuperHub.Gui {
   internal sealed class ModernSlider : CanvasControl {
     private int _min = 0, _max = 100, _value = 0, _step = 1;
     private bool _dragging;
+    private int _dragStart;
     private bool _hover;
     private Font _fontVal;
     public string Suffix = "";
@@ -435,6 +419,8 @@ namespace OmenSuperHub.Gui {
     public int Value {
       get { return _value; }
       set {
+        // A preset or other external update supersedes any pending drag.
+        if (_dragging) { _dragging = false; Capture = false; }
         int v = Clamp(value);
         if (v != _value) { _value = v; Invalidate(); }
       }
@@ -478,6 +464,7 @@ namespace OmenSuperHub.Gui {
 
     protected override void OnMouseDown(MouseEventArgs e) {
       if (e.Button == MouseButtons.Left && Enabled) {
+        _dragStart = _value;
         _dragging = true;
         Capture = true;
         SetFromX(e.X / Theme.Scale);
@@ -491,7 +478,7 @@ namespace OmenSuperHub.Gui {
     }
 
     protected override void OnMouseUp(MouseEventArgs e) {
-      if (_dragging) {
+      if (_dragging && e.Button == MouseButtons.Left) {
         _dragging = false;
         Capture = false;
         var h = DragCompleted;
@@ -500,12 +487,23 @@ namespace OmenSuperHub.Gui {
       base.OnMouseUp(e);
     }
 
+    protected override void OnMouseCaptureChanged(EventArgs e) {
+      if (_dragging && !Capture) {
+        _dragging = false;
+        Value = _dragStart;
+      }
+      base.OnMouseCaptureChanged(e);
+    }
+
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
 
     protected override void OnMouseWheel(MouseEventArgs e) {
-      if (!Enabled) return;
+      // Give the page a chance to scroll before changing or committing a value.
+      var wheel = e as HandledMouseEventArgs ?? new HandledMouseEventArgs(e.Button, e.Clicks, e.X, e.Y, e.Delta);
+      base.OnMouseWheel(wheel);
+      if (wheel.Handled || !Enabled || _dragging || e.Delta == 0) return;
       int step = _step > 0 ? _step : Math.Max(1, (_max - _min) / 50);
       int nv = Clamp(_value + (e.Delta > 0 ? step : -step));
       if (nv != _value) {
@@ -516,8 +514,7 @@ namespace OmenSuperHub.Gui {
         var d = DragCompleted;
         if (d != null) d(this, EventArgs.Empty);
       }
-      var he = e as HandledMouseEventArgs;
-      if (he != null) he.Handled = true;
+      wheel.Handled = true;
     }
 
     protected override void OnPaint(PaintEventArgs e) {
@@ -931,7 +928,6 @@ namespace OmenSuperHub.Gui {
   // ───────────────────────────────────────────────────────────────────────────
   internal sealed class ColorSwatch : CanvasControl {
     public Color SwatchColor = Color.Black;
-    public bool Highlight;
     private bool _hover;
 
     public ColorSwatch() {
@@ -952,8 +948,8 @@ namespace OmenSuperHub.Gui {
       float w = W, h = H;
       var r = new RectangleF(1f, 1f, w - 2f, h - 2f);
       Theme.FillRound(g, SwatchColor, r, 9f);
-      Color border = _hover || Highlight ? Theme.Text : Theme.CardBorder;
-      Theme.StrokeRound(g, border, r, 9f, _hover || Highlight ? 2f : 1f);
+      Color border = _hover ? Theme.Text : Theme.CardBorder;
+      Theme.StrokeRound(g, border, r, 9f, _hover ? 2f : 1f);
     }
   }
 
@@ -1017,7 +1013,11 @@ namespace OmenSuperHub {
       Invalidate();
     }
 
+    protected virtual bool ScrollOverSliders => false;
+
     private void OnWheel(object sender, MouseEventArgs e) {
+      // Keep the slider inert even when the page fits or has reached a scroll limit.
+      if (sender is ModernSlider && e is HandledMouseEventArgs wheel) wheel.Handled = true;
       int max = MaxScroll;
       if (max <= 0) return;
       _scrollY -= Math.Sign(e.Delta) * 70;
@@ -1092,7 +1092,7 @@ namespace OmenSuperHub {
 
     private void HookWheelRecursive(Control root) {
       foreach (Control c in root.Controls) {
-        if (!(c is ModernSlider)) c.MouseWheel += OnWheel;
+        if (!(c is ModernSlider) || ScrollOverSliders) c.MouseWheel += OnWheel;
         if (c.HasChildren) HookWheelRecursive(c);
       }
     }
@@ -1149,7 +1149,21 @@ namespace OmenSuperHub {
     public virtual void OnActivated() { }
     public virtual void SyncFromState() { }
 
-    public void FinishBuild() {
+    public bool IsBuilt { get { return LayoutReady; } }
+    private bool _helpAttached;
+
+    protected override void OnVisibleChanged(EventArgs e) {
+      base.OnVisibleChanged(e);
+      // Label.Visible includes the visibility of every ancestor, including the form.
+      if (Visible && IsBuilt && !_helpAttached) {
+        _helpAttached = true;
+        GuiHelp.Attach(this);
+      }
+    }
+
+    public void EnsureBuilt() {
+      if (IsBuilt) return;
+      Build();
       HookWheel();
       LayoutReady = true;
       Relayout();

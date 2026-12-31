@@ -18,7 +18,7 @@ namespace OmenSuperHub {
           public LightingDevice Device;
           public Card Card;
           public SegmentedControl ProtocolSeg, BrightSeg, OnOffSeg, EffectSeg, SpeedSeg, DirSeg, ThemeSeg;
-          public Label LblProtocol, LblBright, LblColor, LblAnim, LblEffect, LblSpeed, LblDir, LblTheme, LblHint;
+          public Label LblProtocol, LblBright, LblColor, LblEffect, LblSpeed, LblDir, LblTheme;
           public ColorSwatch[] Swatches = new ColorSwatch[4];
           public ModernButton AllColorBtn;
           public int SwatchCount;
@@ -35,7 +35,6 @@ namespace OmenSuperHub {
         private SegmentedControl _perKeyAnimSeg, _perKeyBrightSeg;
         private Card _noneCard;
         private bool _syncing;
-        private bool _lightInit;
         private int _kbBrightness = 100, _lbBrightness = 100;
 
         private static readonly Color[] PresetColors = {
@@ -70,10 +69,10 @@ namespace OmenSuperHub {
             _preview = new KeyboardPreview { BackColor = Theme.Bg };
             Content.Controls.Add(_preview);
             _previewTimer = new Timer { Interval = 40 };
+            Disposed += (s, e) => _previewTimer.Dispose();
             _previewTimer.Tick += (s, e) => {
               if (!Visible) { _previewTimer.Stop(); return; }
-              SyncPreview();
-              _preview.Invalidate();
+              if (Host.WindowState != FormWindowState.Minimized) _preview.Invalidate();
             };
           }
           if (kbType >= 0) {
@@ -630,8 +629,6 @@ namespace OmenSuperHub {
         public override void OnActivated() {
           // 每次进入页面都从键盘重新读取实际状态，避免用键盘 Fn 键或其它软件改过之后页面显示过期
           LoadLightStateAsync();
-          SyncFromState();
-          if (_previewTimer != null && !_previewTimer.Enabled) _previewTimer.Start();
         }
 
         private void SyncPreview() {
@@ -648,6 +645,8 @@ namespace OmenSuperHub {
           _preview.Speed = currentAnimSpeed;
           _preview.Direction = currentAnimDirection;
           _preview.ThemeId = currentAnimTheme;
+          _previewTimer.Enabled = Visible && _preview.Effect >= 2;
+          _preview.Invalidate();
         }
 
         private bool _loadingLight;

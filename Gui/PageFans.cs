@@ -38,7 +38,7 @@ namespace OmenSuperHub {
             var btn = new ModernButton { Kind = ButtonKind.Secondary, BackColor = Theme.Card };
             btn.SetFontPx(13.5f, FontStyle.Bold);
             btn.Click += (s, e) => {
-              if (GuiSetFanTable(_tables[idx])) AfterGuiChange();
+              GuiSetFanTable(_tables[idx]);
             };
             _modeBtns[i] = btn;
             _curveCard.Controls.Add(btn);
@@ -62,19 +62,14 @@ namespace OmenSuperHub {
             else if (_fanModeSeg.SelectedIndex == 1) GuiSetFanControlMode("max");
             else GuiSetFanManualRpm(_rpmSlider.Value * 100);
             ApplyFanModeEnabled();
-            AfterGuiChange();
           };
           _controlCard.Controls.Add(_fanModeSeg);
 
           _rpmSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 0, Maximum = 64, Value = 32, Step = 1 };
           _rpmSlider.Formatter = v => (v * 100) + " RPM";
-          _rpmSlider.ValueChanged += (s, e) => {
-            if (_syncing) return;
-            if (_fanModeSeg.SelectedIndex == 2) GuiSetFanManualRpm(_rpmSlider.Value * 100);
-          };
           _rpmSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            if (_fanModeSeg.SelectedIndex == 2) AfterGuiChange();
+            if (_fanModeSeg.SelectedIndex == 2) GuiSetFanManualRpm(_rpmSlider.Value * 100);
           };
           _controlCard.Controls.Add(_rpmSlider);
 
@@ -223,7 +218,8 @@ namespace OmenSuperHub {
 
         public override void RefreshData() {
           int f0, f1, f2;
-          lock (fanSpeedNow) { f0 = fanSpeedNow[0] * 100; f1 = fanSpeedNow[1] * 100; f2 = fanSpeedNow.Count > 2 ? fanSpeedNow[2] * 100 : 0; }
+          var speeds = fanSpeedNow;
+          lock (speeds) { f0 = speeds[0] * 100; f1 = speeds[1] * 100; f2 = speeds.Count > 2 ? speeds[2] * 100 : 0; }
           string now = Is3FanNb ? (f0 + " / " + f1 + " / " + f2 + " RPM") : (f0 + " / " + f1 + " RPM");
           string text = string.Format(Strings.FansCurrentNow, now);
           if (_rpmNow.Text != text) _rpmNow.Text = text;
@@ -275,11 +271,6 @@ namespace OmenSuperHub {
           } finally {
             _syncing = false;
           }
-          RefreshData();
-        }
-
-        public override void OnActivated() {
-          SyncFromState();
         }
       }
     }

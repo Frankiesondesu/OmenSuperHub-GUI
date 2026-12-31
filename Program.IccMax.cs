@@ -95,8 +95,8 @@ namespace OmenSuperHub {
         iccMaxValueLabel.Text = IccMaxService.FormatAmps(amps);
         UpdateCheckedState("iccMaxGroup", null, iccMaxSliderItem);
       };
-      iccMaxTrackBar.MouseUp += (s, e) => {
-        if (iccMaxUiUpdating || iccMaxApplyingUi || iccMaxProbingUi) return;
+      iccMaxTrackBar.Slider.MouseUp += (s, e) => {
+        if (e.Button != MouseButtons.Left || iccMaxUiUpdating || iccMaxApplyingUi || iccMaxProbingUi) return;
         IccMaxXtuInfo info = IccMaxService.XtuInfo;
         decimal amps;
         if (!TryGetIccMaxSliderValue(info, out amps)) return;

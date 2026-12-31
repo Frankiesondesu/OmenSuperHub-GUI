@@ -300,13 +300,19 @@
     public static string UnavailableReasonTip(int seconds) => T(
         $"正在解锁DB，暂时禁用此菜单，剩余{seconds}秒。",
         $"正在解鎖DB，暫時停用此選單，剩餘{seconds}秒。",
-        $"Unlocking the database; this menu is temporarily disabled. {seconds} seconds remaining.");
+        $"Unlocking Dynamic Boost; this menu is temporarily disabled. {seconds} seconds remaining.");
     public static string UnavailableRetryTip(int seconds, int count, int maxRetry) => T(
         $"正在第{count}/{maxRetry}次重试解锁DB，暂时禁用此菜单，剩余{seconds}秒。",
         $"正在第{count}/{maxRetry}次重試解鎖DB，暫時停用此選單，剩餘{seconds}秒。",
         $"Retrying to unlock the DB (attempt {count}/{maxRetry}); this menu is temporarily disabled. {seconds} seconds remaining.");
     public static string DbUnlockCpuHighWarning => T("请在CPU低负载下解锁",
         "請在CPU低負載下解鎖", "Please unlock under low CPU load.");
+    public static string DbPowerUnavailable => T("无法读取显卡功耗上限，已取消解锁。",
+        "無法讀取顯示卡功耗上限，已取消解鎖。", "Could not read GPU power limits. Dynamic Boost unlock canceled.");
+    public static string DbCpuLimitFailed => T("无法设置临时 CPU 功耗上限，已取消解锁。",
+        "無法設定暫時的 CPU 功耗上限，已取消解鎖。", "Could not set the temporary CPU power limit. Dynamic Boost unlock canceled.");
+    public static string DbPowerRestoreFailed => T("未能恢复全部功耗设置，请重新应用当前预设。",
+        "未能還原全部功耗設定，請重新套用目前的預設。", "Some power settings could not be restored. Reapply the current preset.");
     public static string DbUnlockFailed(float w) => T(
         $"功耗异常，解锁失败，请重新尝试！\n当前显卡功耗限制为：{w:F2} W ！",
         $"功耗異常，解鎖失敗，請重新嘗試！\n當前顯示卡功耗限制為：{w:F2} W！",
@@ -829,7 +835,7 @@
       "Custom preset. Adjust its settings from the tray menu or Control Center.");
 
     // 性能预设
-    public static string PresetsSubtitle => T("选择或管理性能预设", "選擇或管理效能預設", "Choose or manage performance presets");
+    public static string PresetsSubtitle => T("Ctrl+F1～F6 切换内置预设，Ctrl+F7～F12 切换自定义预设", "Ctrl+F1～F6 切換內建預設，Ctrl+F7～F12 切換自訂預設", "Ctrl+F1–F6: built-in presets · Ctrl+F7–F12: custom presets");
     public static string PresetsIntro => T(
       "点击「应用」切换预设；自定义预设可重命名，并各自保存功耗、风扇与 GPU 设置。",
       "點擊「套用」切換預設；自訂預設可重新命名，並各自儲存功耗、風扇與 GPU 設定。",

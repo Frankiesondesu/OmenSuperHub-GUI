@@ -76,8 +76,6 @@ namespace OmenSuperHub.Gui {
       { "重命名", "给自定义预设改名。" },
     };
 
-    private static readonly List<ToolTip> Tips = new List<ToolTip>();
-
     public static string Lookup(string key) {
       if (string.IsNullOrWhiteSpace(key)) return null;
       string k = key.Trim();
@@ -105,7 +103,7 @@ namespace OmenSuperHub.Gui {
         BackColor = Theme.Card,
         ForeColor = Theme.Text
       };
-      Tips.Add(tip);
+      root.Disposed += (s, e) => tip.Dispose();
       AttachRecursive(root, tip);
     }
 

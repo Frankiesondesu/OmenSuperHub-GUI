@@ -14,6 +14,7 @@ namespace OmenSuperHub {
           public Card Card;
           public Label NameLabel, TagLabel, DescLabel;
           public ModernButton ApplyBtn, RenameBtn;
+          public int SummaryRevision = -1;
         }
 
         private string[] _keys;
@@ -165,11 +166,18 @@ namespace OmenSuperHub {
             bool custom = v.Key.StartsWith("PresetCustom");
             bool active = v.Key == currentPreset;
             v.NameLabel.Text = GetPresetDisplayName(v.Key);
-            v.TagLabel.Text = custom ? Strings.PresetCustom : Strings.PresetBuiltIn;
+            v.TagLabel.Text = (custom ? Strings.PresetCustom : Strings.PresetBuiltIn) + "  ·  Ctrl+F" + (i + 1);
             v.TagLabel.ForeColor = custom ? Theme.Cyan : Theme.AccentHi;
-            v.DescLabel.Text = custom ? BuildCustomSummary(v.Key) : GetBuiltInDesc(v.Key);
+            if (!custom) v.DescLabel.Text = GetBuiltInDesc(v.Key);
+            else {
+              int revision = System.Threading.Volatile.Read(ref presetRevisions[i]);
+              if (v.SummaryRevision != revision) {
+                v.DescLabel.Text = BuildCustomSummary(v.Key);
+                v.SummaryRevision = revision;
+              }
+            }
             v.ApplyBtn.Text = active ? Strings.PresetInUse : Strings.PresetApply;
-            v.ApplyBtn.Enabled = !active;
+            v.ApplyBtn.Enabled = !active && IsPresetAvailable(v.Key);
             v.ApplyBtn.Kind = active ? ButtonKind.Secondary : ButtonKind.Primary;
             v.ApplyBtn.Selected = active;
             v.ApplyBtn.Invalidate();

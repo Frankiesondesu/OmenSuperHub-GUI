@@ -25,7 +25,9 @@ namespace OmenSuperHub {
       private Bitmap _logo;
       private int _hoverWinBtn = -1;
       private int _pressWinBtn = -1;
-      private bool _pagesBuilt;
+      private bool _lastPowerOnline;
+      private string _lastPreset;
+      private Rectangle _pageBounds;
 
       private Font _fTitle, _fSub, _fLogo, _fLogoSub, _fGroup, _fSmall, _fSmallBold, _fPill;
 
@@ -72,7 +74,9 @@ namespace OmenSuperHub {
         _fPill = Theme.FontPx(11.5f, FontStyle.Bold);
 
         BuildNavigation();
-        BuildPages();
+        RegisterPages();
+        LayoutChildren();
+        SelectPage(0);
 
         _timer = new Timer { Interval = 500 };
         _timer.Tick += (s, e) => OnTick();
@@ -94,7 +98,7 @@ namespace OmenSuperHub {
         }
       }
 
-      private void BuildPages() {
+      private void RegisterPages() {
         PageBase[] pages = {
           new PageDashboard(this),
           new PagePresets(this),
@@ -108,28 +112,29 @@ namespace OmenSuperHub {
           PageBase page = pages[i];
           page.Visible = false;
           Controls.Add(page);
-          page.Build();
-          page.FinishBuild();
-          GuiHelp.Attach(page);
           _pages.Add(page);
         }
-        _pagesBuilt = true;
-        SelectPage(0);
       }
 
       public void SelectPage(int index) {
         if (index < 0 || index >= _pages.Count) return;
         if (_currentPage == index) return;
-        _currentPage = index;
-        for (int i = 0; i < _pages.Count; i++) {
-          _pages[i].Visible = i == index;
-          _navButtons[i].Selected = i == index;
-          _navButtons[i].Invalidate();
+        PageBase page = _pages[index];
+        page.Bounds = _pageBounds;
+        page.EnsureBuilt();
+        if (_currentPage >= 0) {
+          _pages[_currentPage].Visible = false;
+          _navButtons[_currentPage].Selected = false;
+          _navButtons[_currentPage].Invalidate();
         }
-        _pages[index].ResetScroll();
-        _pages[index].SyncFromState();
-        _pages[index].OnActivated();
-        _pages[index].RefreshData();
+        _currentPage = index;
+        _navButtons[index].Selected = true;
+        _navButtons[index].Invalidate();
+        page.Visible = true;
+        page.ResetScroll();
+        page.OnActivated();
+        page.SyncFromState();
+        page.RefreshData();
         Invalidate();
       }
 
@@ -146,20 +151,22 @@ namespace OmenSuperHub {
         return sb.ToString();
       }
 
-      /// <summary>GUI 内任何设置变更后调用：同步各页面控件并重绘。</summary>
+      // Hidden pages read the latest state when selected.
       public void NotifyStateChanged() {
-        if (!_pagesBuilt) return;
-        for (int i = 0; i < _pages.Count; i++) {
-          _pages[i].SyncFromState();
-        }
-        if (_currentPage >= 0) _pages[_currentPage].RefreshData();
-        InvalidateHeader();
+        if (_currentPage < 0) return;
+        _pages[_currentPage].SyncFromState();
+        OnTick();
       }
 
       private void OnTick() {
-        if (!Visible) return;
+        if (!Visible || WindowState == FormWindowState.Minimized) return;
         if (_currentPage >= 0) _pages[_currentPage].RefreshData();
-        InvalidateHeader();
+        string preset = GetCurrentPresetDisplayName();
+        if (_lastPowerOnline != powerOnline || _lastPreset != preset) {
+          _lastPowerOnline = powerOnline;
+          _lastPreset = preset;
+          InvalidateHeader();
+        }
       }
 
       private void InvalidateHeader() {
@@ -191,10 +198,8 @@ namespace OmenSuperHub {
         for (int i = 0; i < _navButtons.Count; i++) {
           _navButtons[i].SetBounds(Theme.S(12), navTop + i * navStep, Theme.S(SidebarW - 24), Theme.S(42));
         }
-        Rectangle pageRect = new Rectangle(sidebarW, headerH, Math.Max(10, ClientSize.Width - sidebarW), Math.Max(10, ClientSize.Height - headerH));
-        for (int i = 0; i < _pages.Count; i++) {
-          _pages[i].SetBounds(pageRect.X, pageRect.Y, pageRect.Width, pageRect.Height);
-        }
+        _pageBounds = new Rectangle(sidebarW, headerH, Math.Max(10, ClientSize.Width - sidebarW), Math.Max(10, ClientSize.Height - headerH));
+        if (_currentPage >= 0) _pages[_currentPage].Bounds = _pageBounds;
       }
 
       private void UpdateRegion() {
@@ -289,7 +294,13 @@ namespace OmenSuperHub {
 
       protected override void OnKeyDown(KeyEventArgs e) {
         base.OnKeyDown(e);
-        if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D7) {
+        if (e.Modifiers == Keys.Control && e.KeyCode >= Keys.F1 && e.KeyCode <= Keys.F12) {
+          string preset = PresetOrder[e.KeyCode - Keys.F1];
+          if (preset != currentPreset && IsPresetAvailable(preset)) GuiApplyPreset(preset);
+          e.SuppressKeyPress = true;
+          return;
+        }
+        if (e.Modifiers == Keys.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D7) {
           SelectPage(e.KeyCode - Keys.D1);
           e.Handled = true;
           return;
@@ -300,9 +311,14 @@ namespace OmenSuperHub {
         }
       }
 
-      protected override void OnFormClosed(FormClosedEventArgs e) {
-        try { if (_timer != null) { _timer.Stop(); _timer.Dispose(); _timer = null; } } catch { }
-        base.OnFormClosed(e);
+      protected override void Dispose(bool disposing) {
+        if (disposing && !IsDisposed) {
+          _timer?.Dispose();
+          _logo?.Dispose();
+          _fTitle?.Dispose(); _fSub?.Dispose(); _fLogo?.Dispose(); _fLogoSub?.Dispose();
+          _fGroup?.Dispose(); _fSmall?.Dispose(); _fSmallBold?.Dispose(); _fPill?.Dispose();
+        }
+        base.Dispose(disposing);
       }
 
       // ── 绘制 ──────────────────────────────────────────────────────────────

@@ -74,17 +74,13 @@ check("Strings has Alt drag label", "string FloatingDragAlt =>" in s)
 check("old mode strings removed",
       "FloatingDragDirect" not in s and "FloatingDragSwitch" not in s and "FloatingDragMode =>" not in s)
 
-print("== 3. Shortcuts ==")
-desktop = os.path.join(os.path.expanduser("~"), "Desktop", "OmenSuperHub.lnk")
-root_lnk = os.path.join(PARENT, "OmenSuperHub.lnk")
-check("desktop shortcut exists", os.path.exists(desktop), desktop)
-check("project-root shortcut exists", os.path.exists(root_lnk), root_lnk)
-
-print("== 4. Build + selftest ==")
-exe = os.path.join(ROOT, "bin", "x64", "Release", "OmenSuperHub.exe")
-check("Release exe exists", os.path.exists(exe))
-rep = os.path.join(ROOT, "bin", "x64", "Release", "gui_selftest", "overlap_report.txt")
-check("GUI selftest zero overlaps", not os.path.exists(rep) or os.path.getsize(rep) == 0)
+print("== 3. Optional deployment checks ==")
+if "--shortcuts" in sys.argv:
+    for directory in [os.path.join(os.path.expanduser("~"), "Desktop"), PARENT]:
+        shortcut = os.path.join(directory, "OmenSuperHub.lnk")
+        check("shortcut exists", os.path.exists(shortcut), shortcut)
+else:
+    print("  SKIP  local shortcuts (use --shortcuts)")
 
 print("")
 if failures:

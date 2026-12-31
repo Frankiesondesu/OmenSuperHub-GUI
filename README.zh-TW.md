@@ -21,7 +21,9 @@
 =
 本分支在原版 OmenSuperHub 的基礎上新增了圖形化控制中心：暗色主題、DPI 自適應、無邊框視窗。原系統匣選單與全部原有功能保持不變，可以只用系統匣選單，也可以只用控制中心。
 
-入口：系統匣右鍵選單第一項「開啟控制中心」，或以 `OmenSuperHub.exe --gui` 啟動。視窗內 `Ctrl+1..7` 切換頁面，`Esc` 關閉視窗（程式繼續駐留系統匣）。
+啟動時預設開啟控制中心。使用 `OmenSuperHub.exe --minimized` 可只啟動系統匣，再從右鍵選單選擇「開啟控制中心」。
+
+視窗內按 `Ctrl+1` 至 `Ctrl+7` 切換頁面，`Ctrl+F1` 至 `Ctrl+F6` 套用內建預設，`Ctrl+F7` 至 `Ctrl+F12` 套用自訂預設。`Esc` 先退出最大化，再關閉視窗，程式繼續駐留系統匣。
 
 * **概覽**：CPU / GPU 溫度、功率、頻率指標卡與即時曲線，預設快速切換，風扇轉速，硬體資訊
 
@@ -86,6 +88,10 @@ dotnet build OmenSuperHub.csproj -c Release -p:Platform=x64
 ```
 
 也可以直接用 Visual Studio 開啟 `OmenSuperHub.sln`，選擇 `Release|x64` 建置。`lib/System.Resources.Extensions.dll` 是 dotnet CLI 建置所需的參照，已隨倉庫提供。
+
+**離線驗證**：還原相依套件後，在原始碼目錄使用 Python 3 和 .NET SDK 執行 `python -X utf8 verify.py`。此命令會建置 Release x64，再以模擬硬體和登錄檔執行測試。`--quick` 略過主程式編譯，`--rebuild --compare` 完整重建並與本機 Git 提交 `67ed6ef` 比較儀表板更新及滑桿提交次數。
+
+輸出目錄為 `Bin/x64/Release/`。`--gui-report` 僅檢查已有的同版本七頁自我測試報告。主程式的 `--gui-selftest` 會初始化真實硬體並還原設定，請在實機測試環境中另外執行。
 
 同步上游更新
 =

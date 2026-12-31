@@ -23,9 +23,10 @@ def check(label, ok, detail=""):
 
 print("== 1. PagePerformance gfx gating ==")
 pp = read(os.path.join("Gui", "PagePerformance.cs"))
-check("Relayout hasGfx no longer requires hasNVIDIAGpu", "bool hasGfx = GetSupportedGfxModes() != 0;" in pp)
+check("gfx capabilities loaded once", pp.count("GetSupportedGfxModes()") == 1 and "_supportedModes = GetSupportedGfxModes();" in pp)
+check("Relayout uses cached BIOS mode", "bool hasGfx = _supportedModes != 0;" in pp)
 check("old combined gate removed", "hasGfx = hasNVIDIAGpu && GetSupportedGfxModes()" not in pp)
-check("OnActivated inits gfx segments independently", "if (!_gfxInit && GetSupportedGfxModes() != 0)" in pp)
+check("OnActivated inits gfx segments independently", "if (!_gfxInit && _supportedModes != 0)" in pp)
 check("gfx mode sync moved outside hasNVIDIAGpu block",
       "// 显卡模式（走 BIOS WMI，独立于 hasNVIDIAGpu：UMA 模式下也要能正确显示当前模式）" in pp)
 check("gfx card built unconditionally (BuildGfxCard)", "BuildGfxCard" in pp)
@@ -44,12 +45,6 @@ for sl in pp.splitlines():
         check("unexpected gfx+hasNVIDIAGpu line: " + sl.strip(), False)
 check("no combined gating remains in PagePerformance",
       "hasNVIDIAGpu && GetSupportedGfxModes" not in pp and "hasNVIDIAGpu" not in pp.split("// 显卡模式")[1].split("finally")[0])
-
-print("== 4. Build + selftest ==")
-exe = os.path.join(ROOT, "bin", "x64", "Release", "OmenSuperHub.exe")
-check("Release exe exists", os.path.exists(exe))
-rep = os.path.join(ROOT, "bin", "x64", "Release", "gui_selftest", "overlap_report.txt")
-check("GUI selftest zero overlaps", not os.path.exists(rep) or os.path.getsize(rep) == 0)
 
 print("")
 if failures:

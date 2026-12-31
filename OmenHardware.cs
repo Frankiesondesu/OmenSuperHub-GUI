@@ -751,18 +751,18 @@ namespace OmenSuperHub {
     }
 
     // PL2和PL1，立即生效，狂暴平衡都生效，直接对应功率W，1-254，需关闭ts，再点击狂暴模式失效
-    public static void SetCpuPowerLimit(byte value) {
+    public static bool SetCpuPowerLimit(byte value) {
       // 官方 OGH 在 Intel 平台上依次尝试 MSR 驱动 → XTU → BIOS WMI。
       // 本机（Hanna）BIOS WMI 0x29 写入返回成功但不会真正改 MSR（实测 33W 仍跑 58W），
       // 因此先走 XTU（PL1=48 / PL2=47，与 OGH 的 XTUTuningID 一致），失败再回退 BIOS。
       string msg;
       if (XtuPowerLimitBackend.TryApply(value, out msg)) {
         Logger.Info("SetCpuPowerLimit: XTU " + value + " W (" + msg + ")");
-        return;
+        return true;
       }
       Logger.Info("SetCpuPowerLimit: XTU 不可用（" + msg + "），回退 BIOS WMI");
       // 与 OGH PowerControlBase.SetPowerLimit 一致：Intel 下第 1 字节保持 0xFF（不动 PL2），第 2 字节写 PL1
-      SendOmenBiosWmi(0x29, new byte[] { 0xFF, value, 0xFF, 0xFF }, 0);
+      return SendOmenBiosWmi(0x29, new byte[] { 0xFF, value, 0xFF, 0xFF }, 0) != null;
     }
 
     // PL4，狂暴平衡都生效，50-19，100-54，180-106，200-122，需关闭ts，1-254，和SetCpuPowerLimit优先级相同
@@ -772,13 +772,13 @@ namespace OmenSuperHub {
 
     // 双字节 PL1/PL2（>254W）：与 OGH PowerControlBase.SetTwoBytePowerLimit 一致
     // commandType 0x37(55)，128 字节：[0]=0x20，[6..7]=PL2(LE)，[10..11]=PL1(LE)
-    public static void SetCpuPowerLimitTwoByte(int pl1, int pl2) {
+    public static bool SetCpuPowerLimitTwoByte(int pl1, int pl2) {
       byte[] data = new byte[128];
       data[0] = 0x20;
       data[2] = 0xFF; data[3] = 0xFF;
       data[6] = (byte)(pl2 & 0xFF); data[7] = (byte)((pl2 >> 8) & 0xFF);
       data[10] = (byte)(pl1 & 0xFF); data[11] = (byte)((pl1 >> 8) & 0xFF);
-      SendOmenBiosWmi(0x37, data, 0);
+      return SendOmenBiosWmi(0x37, data, 0) != null;
     }
 
     public static bool IsTwoBytePL4Supported() {

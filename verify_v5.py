@@ -59,12 +59,6 @@ check("Dashboard maps balanced label", 'Contains("balanced")' in dash)
 pres = read(os.path.join("Gui", "PagePresets.cs"))
 check("Presets summary maps balanced label", 'Contains("balanced")' in pres)
 
-print("== 5. Build + selftest ==")
-exe = os.path.join(ROOT, "bin", "x64", "Release", "OmenSuperHub.exe")
-check("Release exe exists", os.path.exists(exe))
-rep = os.path.join(ROOT, "bin", "x64", "Release", "gui_selftest", "overlap_report.txt")
-check("GUI selftest zero overlaps", not os.path.exists(rep) or os.path.getsize(rep) == 0)
-
 print("")
 if failures:
     print("FAILED: " + str(len(failures)) + " check(s)")

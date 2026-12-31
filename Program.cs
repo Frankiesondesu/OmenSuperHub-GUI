@@ -111,50 +111,45 @@ namespace OmenSuperHub {
     // 四分区/灯条 WMI 协议选择（默认 BasicFourZone；用户可在菜单中切换并持久化）
     static LightingControlInterface kbControlInterface = LightingControlInterface.BasicFourZone;
     static LightingControlInterface lbControlInterface = LightingControlInterface.Dojo;
-    static int DBVersion = 2, countDB = 0, countDBInit = 10, tryTimes = 0, maxRetry = 5, CPULimitDB = 20;
     static ToolStripMenuItem performanceControlMenu;
     static int textSize = 40;
     // 浮窗拖动：仅 Alt 拖动，需在设置里开启；以及自定义坐标
     static bool floatingAltDrag = false;
     static int floatingPosX = -1, floatingPosY = -1; // -1 表示未设置自定义坐标，走锚点
-    static int countRestore = 0, gpuClock = 0, gpuCoreOverclock = -1, gpuMemoryOverclock = -1, maxFrameRate = -1, graphicsBoostClock = 0;
+    static int resumeRevision, gpuClock = 0, gpuCoreOverclock = -1, gpuMemoryOverclock = -1, maxFrameRate = -1, graphicsBoostClock = 0;
     static int alreadyRead = 0, alreadyReadCode = 1000;
     static readonly string[] PresetOrder = { "PresetExtreme", "PresetGpuPriority", "PresetLightUse", "PresetPowerSave", "PresetBalanced", "PresetPerformance", "PresetCustom1", "PresetCustom2", "PresetCustom3", "PresetCustom4", "PresetCustom5", "PresetCustom6" };
+    static readonly int[] presetRevisions = new int[PresetOrder.Length];
+    static int presetNamesRevision;
     static string currentPreset = "PresetCustom1", presetCustom1Name = Strings.PresetCustom1, presetCustom2Name = Strings.PresetCustom2, presetCustom3Name = Strings.PresetCustom3,
       presetCustom4Name = Strings.PresetCustom4, presetCustom5Name = Strings.PresetCustom5, presetCustom6Name = Strings.PresetCustom6;
     static string fanTable = "cool", fanControl = "auto", tempSensitivity = "high", tppPower = "null", iccMax = "null", acLoadline = "null", cpuPower = "null", tgpPower = "on", ppabPower = "on", dState = "normal", autoStart = "off", customIcon = "original", floatingBar = "off", floatingBarLoc = "left", floatingBarScreen = "", omenKey = OmenKeyActions.Default, omenKeyAppPath = "", omenKeyAppName = "", omenKeyShortcut = "", omenKeyPresetCandidates = "", dataLocalize = "off", appLanguage = "zh-CN", autoFanProtect = "on";
     static volatile bool monitorFan = false;
-    static bool skipCheckedUpdate = false; // action 内拦截时置 true，阻止 CreateMenuItem 覆盖勾选
     static bool showCPUTemp = true, showCPUPower = true, showCPUFrequency = false, showGPUTemp = true, showGPUPower = true, showGPUFrequency = false;
     static bool powerOnline = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
-    static bool monitorCPU = true, monitorGPU = true, isConnectedToNVIDIA = true, prevIsConnectedToNVIDIA = true, omenKeyTriggered = false; // isTwoBytePL4 = false;
+    static volatile bool monitorCPU = true, monitorGPU = true;
+    static bool omenKeyTriggered;
     static bool hasNVIDIAGpu; // 启动时一次性检测，硬件状态不会改变
     static bool nvidiaApiAvailable = false; // HP NvidiaApi.dll 可用性，与 NVIDIA 硬件是否存在相互独立
     static string monitorRefreshRate = "low"; // 刷新频率：low=1s, high=0.25s
-    static List<int> fanSpeedNow = new List<int> { 20, 20, 0 };
+    static readonly List<int> fanSpeedNow = new List<int> { 0, 0, 0 };
     static float respondSpeed = 0.25f;
     static float respondSpeedDown = 0.10f; // 降温方向的平滑系数（比升温慢），避免温度一掉风扇立刻降档
-    static int fanAppliedRpm = -1;         // 上一次下发给 EC 的目标转速（RPM）；-1 表示需要重新同步
-    static int fanResyncCount = 0;         // 稳态下 EC 实际转速与目标不一致的持续秒数
 
     static int? maxCPUTemp = null;
     static int? maxGPUTemp = null;
-    static float CPUTemp = 50, GPUTemp = 40, rawTempCPU = 50f, rawTempGPU = 40f;
-    static float CPUPower = 0, GPUPower = 0, CPUFrequency = 0f, GPUFrequency = 0f, rawPowerCPU = 0f, rawPowerGPU = 0f, rawFrequencyCPU = 0f, rawFrequencyGPU = 0f;
-    static bool rawGotGPU = false;
+    static float CPUTemp = 50, GPUTemp = 40;
+    static float CPUPower, GPUPower, CPUFrequency, GPUFrequency;
     static volatile bool tempReady = false;   // 子进程首次输出有效温度后置 true
     static volatile bool cpuTempReady = false; // CPU 温度已初始化给平滑值，允许参与风扇控制
     static volatile bool gpuTempReady = false; // GPU 温度已初始化给平滑值，允许参与风扇控制
-    static volatile bool hwMonitorStopping = false; // 主动停止时置 true，阻止 Exited 自动重启
-    static Process hwMonitorProcess;
+    static volatile Process hwMonitorProcess;
     static StreamWriter hwMonitorIn;
 
     // Cache last written values to avoid unnecessary disk reads/writes
     static string lastCpuText = null, lastGpuText = null, lastFanText = null, pawnIOState = "";
     static string tempDisplayMode = "smoothed"; // 温度显示方式：smoothed=平滑值, raw=原始值
     static int? platformMaxFanSpeed = null; // 平台最大转速（RPM），由LoadDefaultFanConfig获取后缓存
-    static SortedDictionary<float, int> CPUTempFanMap = new SortedDictionary<float, int>();
-    static SortedDictionary<float, int> GPUTempFanMap = new SortedDictionary<float, int>();
     static System.Threading.Timer fanControlTimer;
     static System.Timers.Timer tooltipUpdateTimer; // Timer for updating tooltip
     static System.Windows.Forms.Timer checkFloatingTimer, optimiseTimer;
@@ -168,7 +163,7 @@ namespace OmenSuperHub {
     static ToolStripMenuItem fanValueLabel, cpuPowerValueLabel, tppValueLabel, gpuCoreOverclockValueLabel, gpuMemoryOverclockValueLabel, gpuClockValueLabel, maxFrameRateValueLabel, textSizeLabel;
 
     static bool Is3FanNb = false, isFanCleanSupported = false, isFanLegacyCleanSupported = false;
-    static bool isSysInfoMenuOpen = false;
+    static volatile bool isSysInfoMenuOpen;
     static string systemSSID, sku, biosVersion;
     static bool supportAni = false, supportDojo = false, supportLightbar = false, supportHotSwitch = false;
     static bool isCPUPowerControlSupported = false, isAmbientSensorSupported = false;
@@ -278,7 +273,6 @@ namespace OmenSuperHub {
         });
         var t8 = Task.Run(() => {
           getOmenKeyTask();
-          monitorQuery();
           if (supportDojo && IsLightBarPlatform())
             supportLightbar = true;
         });
@@ -292,6 +286,7 @@ namespace OmenSuperHub {
 
         //Console.WriteLine($"1: {sw.ElapsedMilliseconds}ms");
         Task.WaitAll(t1, t2, t3, t4, t5, t6, t7, t8, t9);
+        monitorGPU = hasNVIDIAGpu;
         //Console.WriteLine($"2: {sw.ElapsedMilliseconds}ms");
         UpdateStartupHardwareInfoLog();
 
@@ -312,11 +307,7 @@ namespace OmenSuperHub {
         // 立即执行一次
         optimiseSchedule();
 
-        // Main loop to query CPU and GPU temperature every second
-        fanControlTimer = new System.Threading.Timer((e) => FanAutoTick(), null, 100, 1000);
-
-        // 智能功耗/温度保护循环（每 2 秒评估一次，内部自带 3 秒节流）
-        smartPowerTimer = new System.Threading.Timer(e => SmartPowerTick(), null, 5000, 2000);
+        fanControlTimer = new System.Threading.Timer(e => FanAutoTick(), null, Timeout.Infinite, Timeout.Infinite);
 
         checkFloatingTimer = new System.Windows.Forms.Timer();
         checkFloatingTimer.Interval = 100;
@@ -324,6 +315,7 @@ namespace OmenSuperHub {
         checkFloatingTimer.Start();
 
         RestoreConfig();
+        smartPowerTimer = new System.Threading.Timer(e => SmartPowerTick(), null, 5000, 2000);
         RefreshCpuVoltageUi();
         if (IccMaxService.IsIntelPlatform())
           StartIccMaxProbe();
@@ -360,7 +352,8 @@ namespace OmenSuperHub {
 
         Logger.Info($"version: {version}");
         if (args != null && Array.IndexOf(args, "--gui-selftest") >= 0) {
-          RunGuiSelfTest();
+          try { RunGuiSelfTest(); }
+          finally { Exit(); }
           return;
         }
         // 启动默认打开 GUI；传入 --minimized 可只驻留托盘
@@ -585,69 +578,6 @@ namespace OmenSuperHub {
       }
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
-    struct DISPLAY_DEVICE {
-      [MarshalAs(UnmanagedType.U4)]
-      public int cb;
-      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
-      public string DeviceName;
-      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-      public string DeviceString;
-      [MarshalAs(UnmanagedType.U4)]
-      public DisplayDeviceStateFlags StateFlags;
-      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-      public string DeviceID;
-      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-      public string DeviceKey;
-    }
-
-    [Flags()]
-    enum DisplayDeviceStateFlags : int {
-      /// <summary>The device is part of the desktop.</summary>
-      AttachedToDesktop = 0x1,
-      MultiDriver = 0x2,
-      /// <summary>The device is part of the desktop.</summary>
-      PrimaryDevice = 0x4,
-      /// <summary>Represents a pseudo device used to mirror application drawing for remoting or other purposes.</summary>
-      MirroringDriver = 0x8,
-      /// <summary>The device is VGA compatible.</summary>
-      VGACompatible = 0x10,
-      /// <summary>The device is removable; it cannot be the primary display.</summary>
-      Removable = 0x20,
-      /// <summary>The device has more display devices.</summary>
-      ModesPruned = 0x8000000,
-      Remote = 0x4000000,
-      Disconnect = 0x2000000
-    }
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    static extern bool EnumDisplayDevices(
-        string lpDevice,
-        uint iDevNum,
-        ref DISPLAY_DEVICE lpDisplayDevice,
-        uint dwFlags);
-
-    // 判断独显未工作条件
-    static void monitorQuery() {
-      if (Screen.AllScreens.Length != 1)
-        return;
-      DISPLAY_DEVICE d = new DISPLAY_DEVICE();
-      d.cb = Marshal.SizeOf(d);
-      uint deviceNum = 0;
-
-      while (EnumDisplayDevices(null, deviceNum, ref d, 0)) {
-        if (d.StateFlags.HasFlag(DisplayDeviceStateFlags.AttachedToDesktop)) {
-          if (d.DeviceString.Contains("Intel") || d.DeviceString.Contains("AMD")) {
-            isConnectedToNVIDIA = false;
-            return;
-          }
-        }
-        deviceNum++;
-      }
-
-      isConnectedToNVIDIA = true;
-    }
-
     [HandleProcessCorruptedStateExceptions]
     static void RunHardwareMonitor() {
       bool isEnabled = false;
@@ -690,8 +620,6 @@ namespace OmenSuperHub {
       readThread.IsBackground = true;
       readThread.Start();
 
-      float tCpu = 50, pCpu = 0, tGpu = 40, pGpu = 0;
-
       while (!isEnabled) {
         Thread.Sleep(1);
       }
@@ -702,6 +630,8 @@ namespace OmenSuperHub {
       }
       //Console.Error.WriteLine("CRASH: " + $"4: {sw.ElapsedMilliseconds}ms");
       while (true) {
+        // A sensor missing this cycle must not look like a valid initial temperature.
+        float tCpu = 0, pCpu = 0, tGpu = 0, pGpu = 0;
         bool gGpu = false;
         bool exactCpuClockFound = false;
         float fCpu = 0, fGpu = 0;
@@ -761,9 +691,10 @@ namespace OmenSuperHub {
     }
 
     static void StartHardwareMonitor() {
-      if (hwMonitorProcess != null && !hwMonitorProcess.HasExited) return;
+      if (exiting || (!monitorCPU && !monitorGPU)) return;
+      if (hwMonitorProcess != null) return;
 
-      hwMonitorProcess = new Process {
+      var process = new Process {
         StartInfo = new ProcessStartInfo {
           FileName = Application.ExecutablePath,
           Arguments = "--hwmonitor",
@@ -776,109 +707,71 @@ namespace OmenSuperHub {
         }
       };
 
-      hwMonitorProcess.OutputDataReceived += (s, e) => {
-        if (string.IsNullOrEmpty(e.Data)) return;
-        //Debug.WriteLine("[HWMonitor OUT] " + e.Data); // 将子进程输出重定向到VS的输出窗口
-        if (e.Data.StartsWith("CRASH:")) return;
-        var parts = e.Data.Split(';');
-        if (parts.Length == 5 || parts.Length == 7) {
-          if (float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float tc)) rawTempCPU = tc;
-          if (float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float pc) && pc < 9999) rawPowerCPU = pc;
-          if (float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float tg)) rawTempGPU = tg;
-          if (float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float pg)) rawPowerGPU = pg;
-          rawGotGPU = parts[4] == "1";
-          rawFrequencyCPU = 0f;
-          rawFrequencyGPU = 0f;
-          if (parts.Length == 7) {
-            if (float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float fc)) rawFrequencyCPU = fc;
-            if (float.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture, out float fg)) rawFrequencyGPU = fg;
-          }
-          // 首次收到数据时，初始化对应传感器的平滑温度
-          if (!cpuTempReady) {
-            smoothedCPUTemp = rawTempCPU;
-            displayCPUTemp = rawTempCPU;
-            cpuTempReady = true;
-          }
-          if (!gpuTempReady && rawGotGPU) {
-            smoothedGPUTemp = rawTempGPU;
-            displayGPUTemp = rawTempGPU;
-            gpuTempReady = true;
-          }
-          if (!rawGotGPU) {
-            gpuTempReady = false;
-            GPUTemp = 40;
-            GPUPower = 0;
-            rawFrequencyGPU = 0f;
-            GPUFrequency = 0f;
-          }
-
-          if (!tempReady) {
-            tempReady = true;
-            // 首次获取到数据立即刷新
-            try {
-              QueryHardware();
-            } catch (Exception ex) {
-              Logger.Error($"[UpdateTooltip] QueryHardware 异常: {ex.Message}");
-            }
-            UpdateFloatingText();
-            UpdateTrayIconText();
-
-            if (customIcon == "dynamic")
-              UpdateDynamicIcon();
-          }
+      process.OutputDataReceived += (s, e) => {
+        if (exiting || !MonitorReading.TryParse(e.Data, out var sample)) return;
+        bool first;
+        lock (monitorGate) {
+          if (!ReferenceEquals(s, hwMonitorProcess)) return;
+          first = ApplyMonitorReading(sample, powerClock.ElapsedMilliseconds);
         }
+        CheckManualFanProtection();
+        if (first) QueueMonitorDisplay();
       };
 
-      hwMonitorProcess.ErrorDataReceived += (s, e) => {
+      process.ErrorDataReceived += (s, e) => {
         if (string.IsNullOrEmpty(e.Data)) return;
         Logger.Error("HardwareMonitor [HWMonitor ERR] " + e.Data);
       };
 
-      hwMonitorProcess.EnableRaisingEvents = true;
-      hwMonitorProcess.Exited += (s, e) => {
-        if (hwMonitorStopping) {
-          hwMonitorStopping = false;
-          return;
-        }
-        //Logger.Info("StartHardwareMonitor [HWMonitor] 进程退出，准备重启...");
-        System.Threading.Tasks.Task.Delay(3000).ContinueWith(_ => {
-          try { StartHardwareMonitor(); } catch { }
-        });
+      process.EnableRaisingEvents = true;
+      process.Exited += (s, e) => {
+        if (exiting || !ReferenceEquals(s, hwMonitorProcess)) return;
+        uiContext.Post(async _ => {
+          if (exiting || !ReferenceEquals(s, hwMonitorProcess)) return;
+          StopHardwareMonitor();
+          await Task.Delay(3000);
+          StartHardwareMonitor();
+        }, null);
       };
 
+      hwMonitorProcess = process;
       try {
-        hwMonitorProcess.Start();
-        hwMonitorIn = hwMonitorProcess.StandardInput;
-        hwMonitorProcess.BeginOutputReadLine();
-        hwMonitorProcess.BeginErrorReadLine(); // 必须读取错误流避免死锁
+        process.Start();
+        hwMonitorIn = process.StandardInput;
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine(); // 必须读取错误流避免死锁
         SetGpuMonitorState(monitorGPU);
         SetCpuMonitorState(monitorCPU);
         SetMonitorInterval(monitorRefreshRate == "high" ? 250 : 1000);
-      } catch (Exception) { }
-    }
-
-    static void SetGpuMonitorState(bool enable) {
-      if (hwMonitorIn != null && hwMonitorProcess != null && !hwMonitorProcess.HasExited) {
-        try { hwMonitorIn.WriteLine(enable ? "GPU:ON" : "GPU:OFF"); } catch { }
+      } catch (Exception ex) {
+        Logger.Error("Monitor startup: " + ex.Message);
+        StopHardwareMonitor();
       }
     }
 
-    static void SetCpuMonitorState(bool enable) {
-      if (hwMonitorIn != null && hwMonitorProcess != null && !hwMonitorProcess.HasExited) {
-        try { hwMonitorIn.WriteLine(enable ? "CPU:ON" : "CPU:OFF"); } catch { }
-      }
-    }
+    static void SetGpuMonitorState(bool enable) => SendMonitorCommand(enable ? "GPU:ON" : "GPU:OFF");
+    static void SetCpuMonitorState(bool enable) => SendMonitorCommand(enable ? "CPU:ON" : "CPU:OFF");
+    static void SetMonitorInterval(int ms) => SendMonitorCommand($"INTERVAL:{ms}");
 
-    static void SetMonitorInterval(int ms) {
-      if (hwMonitorIn != null && hwMonitorProcess != null && !hwMonitorProcess.HasExited) {
-        try { hwMonitorIn.WriteLine($"INTERVAL:{ms}"); } catch { }
-      }
+    static void SendMonitorCommand(string command) {
+      try { hwMonitorIn?.WriteLine(command); }
+      catch (IOException) { } // A process that just exited will receive the settings on restart.
+      catch (ObjectDisposedException) { }
     }
 
     static void StopHardwareMonitor() {
-      if (hwMonitorProcess != null && !hwMonitorProcess.HasExited) {
-        hwMonitorStopping = true;
-        try { hwMonitorProcess.Kill(); } catch { hwMonitorStopping = false; }
+      var process = hwMonitorProcess;
+      hwMonitorProcess = null;
+      ResetReadings(true, true);
+      if (process == null) return;
+      try {
+        if (!process.HasExited) process.Kill();
+      } catch (InvalidOperationException) {
+        // Startup may have failed before a process handle was assigned.
+      } catch (Exception ex) { Logger.Error("Monitor stop: " + ex.Message); }
+      finally {
+        hwMonitorIn = null;
+        process.Dispose();
       }
     }
 
@@ -887,13 +780,7 @@ namespace OmenSuperHub {
       // 延时等待风扇恢复响应
       if (flagStart < 5) {
         flagStart++;
-        if (fanControl.Contains("max")) {
-          SetMaxFanSpeedOn();
-        } else if (fanControl.Contains(" RPM")) {
-          SetMaxFanSpeedOff();
-          int rpmValue = int.Parse(fanControl.Replace(" RPM", "").Trim());
-          SetFanLevel(rpmValue / 100, rpmValue / 100, Is3FanNb);
-        }
+        if (fanControl != "auto") RestoreFanControl();
       }
 
       //定时通信避免功耗锁定
@@ -904,19 +791,22 @@ namespace OmenSuperHub {
       } else {
         Logger.Error("无法读取 BIOS 保护状态");
       }
-
-      //更新显示器连接到显卡状态
-      monitorQuery();
     }
 
     static void OnPowerChange(object s, PowerModeChangedEventArgs e) {
+      if (exiting) return;
+      if (e.Mode == PowerModes.Suspend) Interlocked.Increment(ref resumeRevision);
       // 休眠重新启动
       if (e.Mode == PowerModes.Resume) {
         Logger.Info("系统已恢复启动。");
         GetFanCount(out bool ocp, out bool otp);
 
         tooltipUpdateTimer.Start();
-        countRestore = 3;
+        int revision = Interlocked.Increment(ref resumeRevision);
+        // Restore once after three seconds, independently of the 250/1000 ms display setting.
+        Task.Delay(3000).ContinueWith(_ => uiContext.Post(state => {
+          if (!exiting && revision == resumeRevision) RestoreConfig();
+        }, null));
       }
 
       // 检查电源模式是否发生变化
@@ -930,6 +820,8 @@ namespace OmenSuperHub {
             RestorePowerConfig();
           } else {
             Logger.Info("笔记本已断开电源。");
+            var db = activeDb;
+            if (db != null) uiContext.Post(_ => FinishDb(db, false, Strings.PleaseConnectAC), null);
           }
         }
       }
@@ -1177,12 +1069,14 @@ namespace OmenSuperHub {
 
     // 根据当前监控状态决定动态图标显示内容：
     // CPU监控开 → CPU温度；CPU关GPU开 → GPU温度；均关 → 原版图标（不改 customIcon 设置）
+    static Icon dynamicIcon;
+    static int dynamicTemperature;
     static void UpdateDynamicIcon() {
       if (customIcon != "dynamic") return;
       if (trayIcon?.ContextMenuStrip != null && trayIcon.ContextMenuStrip.Visible) return;
-      if (monitorCPU) {
+      if (monitorCPU && cpuTempReady) {
         GenerateDynamicIcon((int)CPUTemp);
-      } else if (monitorGPU) {
+      } else if (monitorGPU && gpuTempReady) {
         GenerateDynamicIcon((int)GPUTemp);
       } else {
         trayIcon.Icon = Properties.Resources.smallfan;
@@ -1192,6 +1086,7 @@ namespace OmenSuperHub {
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     extern static bool DestroyIcon(IntPtr handle);
     static void GenerateDynamicIcon(int number) {
+      if (number == dynamicTemperature && dynamicIcon != null && ReferenceEquals(trayIcon.Icon, dynamicIcon)) return;
       // 获取系统推荐的图标尺寸（已适配 DPI）
       Size iconSize = SystemInformation.IconSize;
       int width = iconSize.Width * 2;
@@ -1218,132 +1113,69 @@ namespace OmenSuperHub {
 
           // 转换为图标
           IntPtr hIcon = bitmap.GetHicon();
-          Icon newIcon = Icon.FromHandle(hIcon);
-          // 替换托盘图标
-          Icon oldIcon = trayIcon.Icon;
-          trayIcon.Icon = newIcon;
-          // 如果旧图标不是默认图标，则显式释放
-          if (oldIcon != null && oldIcon != Properties.Resources.smallfan) {
-            oldIcon.Dispose();
-          }
-          // 销毁旧句柄（注意：不能直接销毁，因为 Icon.FromHandle 需要手动释放）
-          DestroyIcon(hIcon);
+          // FromHandle borrows the native handle. The tray must own a valid copy.
+          try {
+            using (var borrowed = Icon.FromHandle(hIcon)) {
+              var previous = dynamicIcon;
+              trayIcon.Icon = dynamicIcon = (Icon)borrowed.Clone();
+              dynamicTemperature = number;
+              previous?.Dispose();
+            }
+          } finally { DestroyIcon(hIcon); }
         }
       }
     }
 
 
-    // 状态栏定时更新任务+硬件查询+DB解锁
+    // 状态栏定时更新任务与硬件查询
+    static int updatingTooltip;
+    static int displayPending;
+    static volatile bool exiting;
+
+    // A busy UI needs only the latest readings, even with 250 ms monitoring enabled.
+    static void QueueMonitorDisplay() {
+      if (exiting || uiContext == null || Interlocked.Exchange(ref displayPending, 1) != 0) return;
+      uiContext.Post(_ => {
+        try {
+          if (exiting) return;
+          UpdateTrayIconText();
+          UpdateFloatingText();
+          UpdateDynamicIcon();
+        } catch (Exception ex) { Logger.Error("Monitor display: " + ex.Message); }
+        finally { Interlocked.Exchange(ref displayPending, 0); }
+      }, null);
+    }
+
     static void UpdateTooltip() {
-      try {
-        QueryHardware();
-      } catch (Exception ex) {
-        Logger.Error($"[UpdateTooltip] QueryHardware 异常: {ex.Message}");
+      if (exiting || uiContext == null || Interlocked.Exchange(ref updatingTooltip, 1) != 0) return;
+      try { UpdateTooltipCore(); }
+      finally { Interlocked.Exchange(ref updatingTooltip, 0); }
+    }
+
+    static void UpdateTooltipCore() {
+      ExpireReadings(powerClock.ElapsedMilliseconds);
+
+      if (monitorFan) {
+        var readings = GetFanLevel();
+        lock (fanSpeedNow) {
+          for (int i = 0; i < fanSpeedNow.Count; i++) fanSpeedNow[i] = readings[i];
+        }
       }
 
-      if (monitorFan)
-        fanSpeedNow = GetFanLevel();
-
-      UpdateTrayIconText();
-      //Console.WriteLine("UpdateTooltip");
-
-      // 同步数据到本地txt
+      QueueMonitorDisplay();
       SyncDataToTxt();
-
-      UpdateFloatingText();
-
-      if (customIcon == "dynamic")
-        UpdateDynamicIcon();
-
-      // Debug/Release模式下可能不支持在非UI线程直接修改MenuItem.Text，因此使用Invoke
-      // 同时只有当 SysInfo 菜单处于展开状态时，才去进行耗时的查询和更新操作，以节省资源
-      ToolStrip parentStrip = irSensorMenu?.GetCurrentParent();
-      if (isSysInfoMenuOpen && parentStrip != null) {
+      if (isSysInfoMenuOpen) {
         int irTemp = GetSensorTemperature(0);
         int ambientTemp = GetSensorTemperature(1);
         int pchTemp = GetSensorTemperature(2);
         int vrTemp = GetSensorTemperature(3);
-        if (parentStrip.InvokeRequired) {
-          parentStrip.Invoke(new System.Action(() => {
-            if (irSensorMenu != null) irSensorMenu.Text = $"{Strings.SysIRSensor}: {FormatSensorTemperature(irTemp)}";
-            if (ambientSensorMenu != null) ambientSensorMenu.Text = $"{Strings.SysAmbient}: {FormatSensorTemperature(ambientTemp)}";
-            if (pchSensorMenu != null) pchSensorMenu.Text = $"{Strings.SysPCH}: {FormatSensorTemperature(pchTemp)}";
-            if (vrSensorMenu != null) vrSensorMenu.Text = $"{Strings.SysVR}: {FormatSensorTemperature(vrTemp)}";
-          }));
-        } else {
+        uiContext.Post(_ => {
+          if (exiting || !isSysInfoMenuOpen) return;
           if (irSensorMenu != null) irSensorMenu.Text = $"{Strings.SysIRSensor}: {FormatSensorTemperature(irTemp)}";
           if (ambientSensorMenu != null) ambientSensorMenu.Text = $"{Strings.SysAmbient}: {FormatSensorTemperature(ambientTemp)}";
           if (pchSensorMenu != null) pchSensorMenu.Text = $"{Strings.SysPCH}: {FormatSensorTemperature(pchTemp)}";
           if (vrSensorMenu != null) vrSensorMenu.Text = $"{Strings.SysVR}: {FormatSensorTemperature(vrTemp)}";
-        }
-      }
-
-      // 启用再禁用DB驱动
-      if (countDB > 0) {
-        countDB--;
-        // 提前判断是否符合条件
-        if (CPUPower > 0 && CPUPower < CPULimitDB) {
-          float[] limits = GetGpuPowerLimits();   // limits[0] = Current, limits[1] = Max
-          if (!powerOnline || Math.Abs(limits[1] - limits[0]) < 1f)
-            countDB = 0;
-        }
-        if (tryTimes == 0)
-          performanceControlMenu.ToolTipText = Strings.UnavailableReasonTip(countDB + 1);
-        else
-          performanceControlMenu.ToolTipText = Strings.UnavailableRetryTip(countDB + 1, tryTimes, maxRetry);
-        if (countDB == 0) {
-          ChangeDBState(false);
-
-          float[] limits = GetGpuPowerLimits();   // limits[0] = Current, limits[1] = Max
-          // 检查显卡当前功耗限制，离电时当作解锁成功
-          if (powerOnline && Math.Abs(limits[1] - limits[0]) > 1f) {
-            tryTimes++;
-            // 失败时重试maxRetry次
-            if (tryTimes > maxRetry) {
-              tryTimes = 0;
-              if (CPUPower > CPULimitDB + 10)
-                MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.DbUnlockCpuHighWarning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-              else
-                MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.DbUnlockFailed(limits[0]), Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-              ChangeDBState(true);
-              DBVersion = 2;
-              countDB = 0;
-              performanceControlMenu.Enabled = true;
-              performanceControlMenu.ToolTipText = "";
-              SaveConfig("DBVersion");
-              UpdateCheckedState("DBGroup", Strings.DbNormal);
-            } else {
-              countDB = countDBInit;
-              // 启用DB驱动
-              ChangeDBState(true);
-              SetGpuPowerState(true, true);
-            }
-          } else {
-            tryTimes = 0;
-            performanceControlMenu.Enabled = true;
-            performanceControlMenu.ToolTipText = "";
-            if (autoStart == "off") {
-              MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.DbUnlockSuccessNoAutoStart, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            //MessageBox.Show($"解锁成功！\n当前最大显卡功耗锁定为：{-powerLimits:F2} W ！", Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Information);
-          }
-          if (tryTimes == 0) {
-            // 恢复CPU功耗设定
-            RestoreCPUPower();
-            // 恢复GPU功耗设定
-            SetGpuPowerState(tgpPower == "on", ppabPower == "on", dState == "normal" ? 1 : 2);
-          }
-        } else if (countDB == countDBInit - 1) {
-          if (isCPUPowerControlSupported) SetCpuPowerLimit((byte)CPULimitDB);
-        }
-      }
-
-      // 从休眠中启动后恢复配置
-      if (countRestore > 0) {
-        countRestore--;
-        if (countRestore == 0) {
-          RestoreConfig();
-        }
+        }, null);
       }
     }
 
@@ -1398,194 +1230,9 @@ namespace OmenSuperHub {
       });
     }
 
-    // 硬件传感器查询
-    private static int _isQuerying = 0; // 防重入标志，支持 Interlocked 原子操作
-    static int countQuery = 0;
-    static bool autoStartMonitorGPU = true, autoStopMonitorGPU = true;//是否自动根据情况开/关GPU温度监测以节约能源
-    static bool hasStartAuto = false, hasStopAuto = false;//是否已经自动开/关过GPU温度监测，在手动开/关时重置
     // 用于风扇查表的平滑温度（受高中低档影响）
     static float smoothedCPUTemp = 50f;
     static float smoothedGPUTemp = 40f;
-    // 用于界面显示的温度（额外做约 5 秒时间常数的平滑，抑制 CPU 瞬时负载造成的剧烈跳动）
-    static float displayCPUTemp = 50f;
-    static float displayGPUTemp = 40f;
-    static DateTime displayTempLastTime = DateTime.MinValue;
-
-    static void QueryHardware() {
-      // 防止定时器重入：上次查询未完成时直接跳过本次
-      if (Interlocked.CompareExchange(ref _isQuerying, 1, 0) != 0)
-        return;
-
-      float tempCPU = rawTempCPU;
-      bool getGPU = false;
-
-      if (monitorCPU && cpuTempReady) {
-        CPUPower = rawPowerCPU;
-        CPUFrequency = rawFrequencyCPU;
-      }
-      if (monitorGPU) {
-        getGPU = rawGotGPU;
-        if (getGPU) {
-          if ((int)(rawPowerGPU * 10) == 5900)
-            GPUPower = 0;
-          else
-            GPUPower = rawPowerGPU;
-          GPUFrequency = rawFrequencyGPU;
-        } else {
-          GPUFrequency = 0f;
-        }
-      }
-
-      // 每次调用都直接平滑（不再做1s均值），风扇响应速度由 respondSpeed 控制
-      // 升温与降温使用不同系数：升温跟得快，降温跟得慢（热惯性），避免温度一掉风扇就立刻降到最低
-      if (monitorCPU && cpuTempReady) {
-        float a = tempCPU >= smoothedCPUTemp ? respondSpeed : respondSpeedDown;
-        smoothedCPUTemp = tempCPU * a + smoothedCPUTemp * (1.0f - a);
-      }
-      if (monitorGPU && gpuTempReady) {
-        float a = rawTempGPU >= smoothedGPUTemp ? respondSpeed : respondSpeedDown;
-        smoothedGPUTemp = rawTempGPU * a + smoothedGPUTemp * (1.0f - a);
-      }
-
-      // 界面显示温度：按时间常数约 5 秒做平滑，避免 1 秒采样下 CPU 温度来回大跳
-      DateTime nowTemp = DateTime.UtcNow;
-      double dtSec = displayTempLastTime == DateTime.MinValue ? 1.0 : (nowTemp - displayTempLastTime).TotalSeconds;
-      displayTempLastTime = nowTemp;
-      float displayAlpha = (float)Math.Max(0.05, Math.Min(1.0, dtSec / 5.0));
-      if (monitorCPU && cpuTempReady) {
-        displayCPUTemp = tempCPU * displayAlpha + displayCPUTemp * (1.0f - displayAlpha);
-      }
-      if (monitorGPU && gpuTempReady) {
-        displayGPUTemp = rawTempGPU * displayAlpha + displayGPUTemp * (1.0f - displayAlpha);
-      }
-
-      // 根据显示方式决定展示原始值或平滑值
-      if (monitorCPU && cpuTempReady)
-        CPUTemp = (tempDisplayMode == "raw") ? tempCPU : displayCPUTemp;
-      if (monitorGPU && gpuTempReady)
-        GPUTemp = (tempDisplayMode == "raw") ? rawTempGPU : displayGPUTemp;
-
-      int currentMaxCPUTemp = maxCPUTemp ?? 97;
-      if (autoFanProtect == "on" && platformMaxFanSpeed.HasValue && (monitorCPU || monitorGPU) && smoothedCPUTemp > currentMaxCPUTemp - 2 && fanControl.Contains(" RPM")) {
-        // 检查是否满足转速低于平台最大转速80%的条件
-        bool fanSpeedCondition = true;
-        if (platformMaxFanSpeed.Value > 0) {
-          int currentFanSpeed;
-          lock (fanSpeedNow) { currentFanSpeed = (fanSpeedNow[0] + fanSpeedNow[1]) * 50; }
-          fanSpeedCondition = currentFanSpeed < platformMaxFanSpeed.Value * 0.8;
-        }
-
-        if (fanSpeedCondition) {
-          // 先切换为降温模式（cool配置）
-          fanTable = "cool";
-          LoadFanConfig("cool.txt");
-          UpdateCheckedState("fanTableGroup", Strings.FanCoolMode);
-          SaveConfig("FanTable");
-
-          // 再切换为自动风扇控制
-          fanControl = "auto";
-          SetMaxFanSpeedOff();
-          StartFanAutoTimer();
-          UpdateCheckedState("fanControlGroup", Strings.FanAuto);
-          SaveConfig("FanControl");
-
-          trayIcon.BalloonTipTitle = Strings.HighTempBalloonTitle;
-          trayIcon.BalloonTipText = Strings.HighTempBalloonText(currentMaxCPUTemp, smoothedCPUTemp);
-          trayIcon.BalloonTipIcon = ToolTipIcon.Warning;
-          trayIcon.ShowBalloonTip(3000);
-        }
-      }
-
-      //通过countQuery延时来确保温度正常读取
-      if (countQuery <= 5 && monitorGPU)
-        countQuery++;
-      ////自动关闭GPU监控
-      //if (countQuery > 5 && autoStopMonitorGPU && !isConnectedToNVIDIA && monitorGPU && ((GPUPower >= 0 && GPUPower <= 1.3) || !getGPU)) {
-      //  // 如果是NVIDIAGpu平台，进一步检查是否有程序占用GPU
-      //  bool isGpuIdle = true;
-      //  if (hasNVIDIAGpu) {
-      //    var gpuApps = GetGpuApps();
-      //    if (gpuApps != null && gpuApps.Count > 0) {
-      //      isGpuIdle = false;
-      //    }
-      //  }
-
-      //  if (isGpuIdle) {
-      //    GPUPower = 0;
-      //    rawPowerGPU = 0f;
-      //    getGPU = false;
-      //    hasStopAuto = true;
-      //    countQuery = 0;
-      //    monitorGPU = false;
-      //    gpuTempReady = false; // 关闭后温度不再有效
-      //                          //重置自动开启标志
-      //    hasStartAuto = false;
-      //    autoStartMonitorGPU = true;
-      //    SetGpuMonitorState(false);
-      //    UpdateCheckedState("monitorGPUGroup", Strings.MonitorGpuOff);
-      //    SaveConfig("MonitorGPU");
-
-      //    // 设置通知的文本和标题
-      //    trayIcon.BalloonTipTitle = Strings.GpuAutoStopTitle;
-      //    trayIcon.BalloonTipText = Strings.GpuAutoStopText;
-      //    trayIcon.BalloonTipIcon = ToolTipIcon.Info; // 图标类型
-      //    trayIcon.ShowBalloonTip(3000); // 显示气泡通知，持续时间为 3 秒
-      //  }
-      //}
-      ////自动开启GPU监控：需为自动转速控制且从"未连接显示器"切换为"已连接"时才触发
-      //if (autoStartMonitorGPU && isConnectedToNVIDIA && !prevIsConnectedToNVIDIA && !monitorGPU && fanControl == "auto") {
-      //  GPUPower = 0;
-      //  rawPowerGPU = 0f;
-      //  hasStartAuto = true;
-      //  countQuery = 0;
-      //  monitorGPU = true;
-      //  gpuTempReady = false; // 等待获取到温度后再参与风扇控制
-      //  //重置自动关闭标志
-      //  hasStopAuto = false;
-      //  autoStopMonitorGPU = true;
-      //  SetGpuMonitorState(true);
-      //  UpdateCheckedState("monitorGPUGroup", Strings.MonitorGpuOn);
-      //  SaveConfig("MonitorGPU");
-
-      //  // 设置通知的文本和标题
-      //  trayIcon.BalloonTipTitle = Strings.GpuAutoStopTitle;
-      //  trayIcon.BalloonTipText = Strings.GpuAutoStartText;
-      //  trayIcon.BalloonTipIcon = ToolTipIcon.Info; // 图标类型
-      //  trayIcon.ShowBalloonTip(3000); // 显示气泡通知，持续时间为 3 秒
-      //}
-
-      // 似乎无法一次性关闭GPU监控及选项
-      //if (!monitorGPU) {
-      //  SetGpuMonitorState(false);
-      //  UpdateCheckedState("monitorGPUGroup", Strings.MonitorGpuOff);
-      //}
-
-      prevIsConnectedToNVIDIA = isConnectedToNVIDIA;
-
-      // 释放防重入标志
-      Interlocked.Exchange(ref _isQuerying, 0);
-    }
-
-    // Helper function to calculate fan speed for a specific temperature map
-    static int GetFanSpeedForSpecificTemperature(float temperature, SortedDictionary<float, int> tempFanMap) {
-      // 字典已按键升序排列，直接线性扫描，O(n) 但 n 极小（通常 3~6 个点）
-      float lowerKey = tempFanMap.Keys.First();
-      float upperKey = lowerKey;
-
-      foreach (float key in tempFanMap.Keys) {
-        if (key <= temperature) lowerKey = key;
-        else { upperKey = key; break; }
-        upperKey = key; // 如果循环完也没 break，upper == lower == 最大键
-      }
-
-      if (lowerKey == upperKey)
-        return tempFanMap[lowerKey];
-
-      int lowerSpeed = tempFanMap[lowerKey];
-      int upperSpeed = tempFanMap[upperKey];
-      float interpolated = lowerSpeed + (upperSpeed - lowerSpeed) * (temperature - lowerKey) / (upperKey - lowerKey);
-      return (int)interpolated;
-    }
 
     /// <summary>按“风扇响应速度”设置升温/降温平滑系数（降温始终比升温慢）。</summary>
     static void SetFanResponseCoeffs(string sensitivity) {
@@ -1594,70 +1241,6 @@ namespace OmenSuperHub {
         case "high": respondSpeed = 0.25f; respondSpeedDown = 0.10f; break;
         case "medium": respondSpeed = 0.10f; respondSpeedDown = 0.06f; break;
         default: respondSpeed = 0.05f; respondSpeedDown = 0.04f; break;
-      }
-    }
-
-    /// <summary>启动自动风扇循环，并重置转速斜坡状态（从当前实际转速重新起步）。</summary>
-    static void StartFanAutoTimer() {
-      fanAppliedRpm = -1;
-      fanResyncCount = 0;
-      fanControlTimer.Change(0, 1000);
-    }
-
-    /// <summary>
-    /// 自动风扇每秒执行一次。目标转速来自曲线（经平滑温度查表）与智能风扇下限，
-    /// 输出端加死区 + 升降速率限制：升温快升、降温慢降，避免风扇在“很吵”和“没声音”之间来回跳。
-    /// </summary>
-    static void FanAutoTick() {
-      try {
-        if (fanControl != "auto") return;
-        int target = GetFanSpeedForTemperature();
-        if (target < 0) return;                       // 温度还没准备好
-        target = (target / 100) * 100;                // EC 档位粒度为 100 RPM
-
-        if (fanAppliedRpm < 0) {
-          int cur;
-          lock (fanSpeedNow) { cur = Math.Max(fanSpeedNow[0], fanSpeedNow[1]) * 100; }
-          // 首次启动：如果当前实际转速更接近目标就直接对齐，否则从实际转速开始缓慢过渡
-          fanAppliedRpm = cur > 0 ? cur : target;
-          if (Math.Abs(target - fanAppliedRpm) < 100) fanAppliedRpm = target;
-          fanResyncCount = 0;
-        }
-
-        int delta = target - fanAppliedRpm;
-        if (Math.Abs(delta) < 100) {
-          // 稳态：如果 EC 实际转速与目标差距很大且持续 3 秒，重发一次命令（例如系统恢复后 EC 被重置）
-          int actualLevel;
-          lock (fanSpeedNow) { actualLevel = Math.Max(fanSpeedNow[0], fanSpeedNow[1]); }
-          if (monitorFan && Math.Abs(actualLevel - fanAppliedRpm / 100) > 2) {
-            if (++fanResyncCount >= 3) {
-              int lv = fanAppliedRpm / 100;
-              SetFanLevel(lv, lv, Is3FanNb);
-              fanResyncCount = 0;
-            }
-          } else fanResyncCount = 0;
-          return;
-        }
-        fanResyncCount = 0;
-
-        // 速率限制：升温最多 +300 RPM/s（接近温度上限时 +800 RPM/s），降温最多 -100 RPM/s
-        int upRate = 300, downRate = 100;
-        int limit = maxCPUTemp ?? 97;
-        if (monitorCPU && cpuTempReady && smoothedCPUTemp >= limit - 8) upRate = 800;
-        int step = Math.Max(-downRate, Math.Min(upRate, delta));
-        if (step > 0 && step < 100) step = 100;
-        if (step < 0 && step > -100) step = -100;
-
-        int next = Math.Max(0, fanAppliedRpm + step);
-        int level = next / 100;
-        if (level > 255) level = 255;
-        SetFanLevel(level, level, Is3FanNb);
-        fanAppliedRpm = level * 100;
-        if (!monitorFan) {
-          lock (fanSpeedNow) { fanSpeedNow[0] = level; fanSpeedNow[1] = level; }
-        }
-      } catch (Exception ex) {
-        Logger.Error("FanAutoTick: " + ex.Message);
       }
     }
 
@@ -1711,21 +1294,9 @@ namespace OmenSuperHub {
 
     // 更新浮窗的文字内容
     static void UpdateFloatingText() {
-      FloatingForm form;
-      lock (_floatingLock) {
-        form = floatingForm;
-      }
-
-      if (form == null || form.IsDisposed) return;
-
       lock (_floatingLock) {
         if (floatingForm == null || floatingForm.IsDisposed) return;
-        // debug模式下需取消注释，release模式下需注释以避免打断右键菜单
-        // if (floatingForm.InvokeRequired) {
-        //  floatingForm.BeginInvoke(new System.Action(() => UpdateFloatingText()));
-        //  return;
-        // }
-        floatingForm.TopMost = true;
+        if (!floatingForm.TopMost) floatingForm.TopMost = true;
         floatingForm.SetText(monitorText(), textSize, floatingBarLoc, GetFloatingScreen());
       }
     }
@@ -1915,10 +1486,19 @@ namespace OmenSuperHub {
 
       // 最终防线：即使未来格式化逻辑发生变化，也不允许 NotifyIcon.Text 超限。
       text = EllipsizeUnicode(text, NotifyIconTextLimit);
-      trayIcon.Text = text;
+      if (trayIcon.Text != text) trayIcon.Text = text;
     }
 
     static void Exit() {
+      if (exiting) return;
+      exiting = true;
+      SystemEvents.PowerModeChanged -= OnPowerChange;
+      tooltipUpdateTimer.Stop();
+      smartPowerTimer?.Dispose();
+      lock (powerGate) { powerTransitionDepth++; powerRevision++; }
+      FinishDb(activeDb, false);
+      StopFanAutoTimer();
+      fanControlTimer.Dispose();
       _pipeCts?.Cancel();
       // 只释放 XTU WCF 连接，不再管理任何宿主进程。
       CpuVoltageService.Shutdown();
@@ -1926,10 +1506,11 @@ namespace OmenSuperHub {
         OmenKeyOff();
       }
       StopTrayRawInputListener(); // 注销 Raw Input 并停止监听线程
-      tooltipUpdateTimer.Stop(); // 停止定时器
 
       //openComputer.Close();
       StopHardwareMonitor();
+      trayIcon.Dispose();
+      dynamicIcon?.Dispose();
       Application.Exit();
     }
 

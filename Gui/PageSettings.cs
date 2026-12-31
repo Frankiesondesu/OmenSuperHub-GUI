@@ -174,13 +174,8 @@ namespace OmenSuperHub {
 
           AddCardLabel(_overlayCard, Strings.SettingsOverlaySize, 12f, Theme.Text, "lblOvSize");
           _overlaySizeSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 24, Maximum = 72, Value = 40, Step = 4, Suffix = " px" };
-          _overlaySizeSlider.ValueChanged += (s, e) => {
-            if (_syncing) return;
-            GuiSetFloatingSize(_overlaySizeSlider.Value);
-          };
           _overlaySizeSlider.DragCompleted += (s, e) => {
-            if (_syncing) return;
-            AfterGuiChange();
+            if (!_syncing) GuiSetFloatingSize(_overlaySizeSlider.Value);
           };
           _overlayCard.Controls.Add(_overlaySizeSlider);
 
@@ -383,7 +378,6 @@ namespace OmenSuperHub {
 
         public override void OnActivated() {
           RefreshScreens();
-          SyncFromState();
         }
 
         private void RefreshScreens() {

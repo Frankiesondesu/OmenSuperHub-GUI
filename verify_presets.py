@@ -77,14 +77,11 @@ for rel in ["README.md", "README.zh-TW.md", "README.EN.md"]:
     line = next((l for l in text.splitlines() if "性能预设" in l or "效能預設" in l or "**Presets**" in l), "")
     check(rel + " says 6 built-in", "6 " in line, line.strip()[:60])
 
-print("== 9. Build output freshness ==")
-exe = os.path.join(ROOT, "bin", "x64", "Release", "OmenSuperHub.exe")
-if os.path.exists(exe):
-    exe_mtime = os.path.getmtime(exe)
-    src = os.path.join(ROOT, "Program.Config.cs")
-    check("exe newer than Program.Config.cs", exe_mtime >= os.path.getmtime(src))
-else:
-    check("Release exe exists", False, "not found: " + exe)
+print("== 9. Shared shortcuts and saved state ==")
+main = read(os.path.join("Gui", "MainForm.cs"))
+check("Ctrl+F1..F12 uses the preset order", "PresetOrder[e.KeyCode - Keys.F1]" in main and "Keys.F12" in main)
+check("Ctrl+1..7 preserved", "Keys.D1" in main and "Keys.D7" in main)
+check("summary invalidation on save", "Interlocked.Increment(ref presetRevisions[index])" in read('Program.PresetFields.cs'))
 
 print("")
 if failures:

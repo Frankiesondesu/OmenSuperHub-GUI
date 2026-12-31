@@ -347,8 +347,8 @@ namespace OmenSuperHub {
           var maxMatch = Regex.Match(result.Output, maxPattern);
 
           if (currentMatch.Success && maxMatch.Success) {
-            limits[0] = float.Parse(currentMatch.Groups[1].Value);
-            limits[1] = float.Parse(maxMatch.Groups[1].Value);
+            limits[0] = float.Parse(currentMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            limits[1] = float.Parse(maxMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
           }
         }
       } catch { }
@@ -517,12 +517,11 @@ namespace OmenSuperHub {
       Logger.Error($"{operation}失败 (ExitCode={result.ExitCode})。Output: {result.Output}; Error: {result.Error}");
     }
 
-    public static void ChangeDBState(bool State) {
-      if (State) {
-        ExecuteCommand($"pnputil /enable-device \"ACPI\\NVDA0820\\NPCF\"");
-      } else {
-        ExecuteCommand($"pnputil /disable-device \"ACPI\\NVDA0820\\NPCF\"");
-      }
+    public static bool ChangeDBState(bool enabled) {
+      var action = enabled ? "enable-device" : "disable-device";
+      var result = ExecuteCommand($"pnputil /{action} \"ACPI\\NVDA0820\\NPCF\"");
+      if (result.ExitCode != 0) Logger.Error($"DB {action}: exit code {result.ExitCode}");
+      return result.ExitCode == 0;
     }
 
     static bool ExtractResourceToFile(string resourceName, string outputFilePath) {

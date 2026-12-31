@@ -92,6 +92,10 @@ namespace OmenSuperHub {
         Application.DoEvents();
         string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gui_selftest");
         Directory.CreateDirectory(dir);
+        string report = Path.Combine(dir, "overlap_report.txt");
+        string completed = Path.Combine(dir, "completed.txt");
+        File.Delete(completed);
+        File.WriteAllText(report, "");
         string[] names = { "page0_overview", "page1_presets", "page2_fans", "page3_perf", "page4_lighting", "page5_settings", "page6_about" };
         for (int p = 0; p < names.Length; p++) {
           mainForm.SelectPage(p);
@@ -116,7 +120,7 @@ namespace OmenSuperHub {
           CheckGuiOverlaps(mainForm, overlaps);
           if (overlaps.Count > 0) {
             Logger.Info("selftest page " + p + " overlaps=" + overlaps.Count);
-            File.AppendAllLines(Path.Combine(dir, "overlap_report.txt"), overlaps.Select(o => "page" + p + " " + o));
+            File.AppendAllLines(report, overlaps.Select(o => "page" + p + " " + o));
           } else {
             Logger.Info("selftest page " + p + " overlaps=0");
           }
@@ -124,6 +128,7 @@ namespace OmenSuperHub {
         }
         mainForm.Close();
         mainForm = null;
+        File.WriteAllText(completed, typeof(Program).Module.ModuleVersionId.ToString());
         Logger.Info("selftest done");
       } catch (Exception ex) {
         Logger.Error("selftest failed: " + ex);
@@ -137,7 +142,7 @@ namespace OmenSuperHub {
       mainForm = null;
     }
 
-    /// <summary>GUI 内状态修改后调用：同步托盘文本、浮窗、托盘菜单与所有页面。</summary>
+    /// <summary>同步托盘、浮窗和当前页面。已经更新菜单的操作可跳过重建。</summary>
     internal static void AfterGuiChange(bool rebuildMenu = true) {
       try { UpdateTrayIconText(); } catch { }
       try { UpdateFloatingText(); } catch { }
@@ -167,8 +172,8 @@ namespace OmenSuperHub {
     // ── GUI 侧的操作封装 ────────────────────────────────────────────────────
 
     internal static void GuiApplyPreset(string presetKey) {
+      if (!IsPresetAvailable(presetKey)) return;
       applyPresetLogic(presetKey);
-      AfterGuiChange();
     }
 
     internal static string GetCustomPresetName(string presetKey) {
@@ -196,9 +201,9 @@ namespace OmenSuperHub {
 
     internal static void GuiRenamePreset(string presetKey, string newName) {
       SetCustomPresetName(presetKey, newName);
+      presetNamesRevision++;
       SaveConfig(presetKey + "Name");
-      UpdateTrayIconText();
-      AfterGuiChange();
+      AfterGuiChange(false);
     }
 
     internal static bool GuiSetFanTable(string table) {
@@ -211,39 +216,64 @@ namespace OmenSuperHub {
         SaveConfig("FanTable");
         ok = true;
       }
-      AfterGuiChange();
+      if (ok) SyncFanTableMenu();
+      AfterGuiChange(false);
       return ok;
     }
 
+    static int fanProtectionPending;
+
+    // Sensor callbacks can arrive from two worker threads. Recheck on the UI thread
+    // before switching modes, so a queued warning cannot undo a subsequent user action.
+    static bool NeedsFanProtection() {
+      if (autoFanProtect != "on" || !monitorCPU || !cpuTempReady || !platformMaxFanSpeed.HasValue ||
+          smoothedCPUTemp <= (maxCPUTemp ?? 97) - 2 || !fanControl.EndsWith(" RPM", StringComparison.Ordinal)) return false;
+      int rpm;
+      if (monitorFan) {
+        lock (fanSpeedNow) rpm = (fanSpeedNow[0] + fanSpeedNow[1]) * 50;
+      } else if (!int.TryParse(fanControl.Replace(" RPM", ""), out rpm)) rpm = 0;
+      return platformMaxFanSpeed.Value <= 0 || rpm < platformMaxFanSpeed.Value * 0.8;
+    }
+
+    static void CheckManualFanProtection() {
+      if (uiContext == null || !NeedsFanProtection() || Interlocked.Exchange(ref fanProtectionPending, 1) != 0) return;
+      uiContext.Post(_ => {
+        try {
+          if (exiting || !NeedsFanProtection()) return;
+          fanTable = "cool";
+          LoadFanConfig("cool.txt");
+          UpdateCheckedState("fanTableGroup", Strings.FanCoolMode);
+          SaveConfig("FanTable");
+          GuiSetFanControlMode("auto");
+          trayIcon.ShowBalloonTip(3000, Strings.HighTempBalloonTitle,
+            Strings.HighTempBalloonText(maxCPUTemp ?? 97, smoothedCPUTemp), ToolTipIcon.Warning);
+        } finally { Interlocked.Exchange(ref fanProtectionPending, 0); }
+      }, null);
+    }
+
     internal static void GuiSetFanControlMode(string mode) {
-      if (mode == "auto") {
-        fanControl = "auto";
-        SetMaxFanSpeedOff();
-        StartFanAutoTimer();
-        SaveConfig("FanControl");
-      } else if (mode == "max") {
-        fanControl = "max";
-        SetMaxFanSpeedOn();
-        fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
-        SaveConfig("FanControl");
-      }
-      AfterGuiChange();
+      if (mode != "auto" && mode != "max") return;
+      fanControl = mode;
+      if (EnsureFanMonitor()) GuiSetMonitor(cpu: true, on: true, refresh: false);
+      RestoreFanControl();
+      SaveConfig("FanControl");
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetFanManualRpm(int rpm) {
-      int level = Math.Max(0, rpm / 100);
+      if (rpm < 0 || rpm > 25500 || rpm % 100 != 0) return;
       fanControl = rpm + " RPM";
-      SetMaxFanSpeedOff();
-      fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
-      SetFanLevel((byte)level, (byte)level, Is3FanNb);
+      RestoreFanControl();
       SaveConfig("FanControl");
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetFanResponse(string sensitivity) {
       tempSensitivity = sensitivity;
       SetFanResponseCoeffs(sensitivity);
       SaveConfig("TempSensitivity");
-      AfterGuiChange();
+      SyncFanResponseMenu();
+      AfterGuiChange(false);
     }
 
     internal static void GuiStartCleanCreek() {
@@ -256,13 +286,13 @@ namespace OmenSuperHub {
       Logger.Info($"CleanCreek start: mode={fanControl}, path={(isFanCleanSupported ? "new" : "legacy")}");
       if (isFanCleanSupported && platformSettings != null) {
         SetMaxFanSpeedOff();
-        fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        StopFanAutoTimer();
         Action start = () => SetFanLevel(platformSettings.CleanCreekCpuFanSpeed, platformSettings.CleanCreekGpuFanSpeed, Is3FanNb, true);
         Action stop = () => GuiStopCleanCreekAndRestore(false);
         StartCleanCreekWithProgress(platformSettings.CleanCreekDuration, Strings.CleanCreekTitle, start, stop);
       } else if (isFanLegacyCleanSupported && platformSettings != null) {
         SetMaxFanSpeedOff();
-        fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        StopFanAutoTimer();
         Action start = () => SetLegacyCleanCreek(true);
         Action stop = () => GuiStopCleanCreekAndRestore(true);
         StartCleanCreekWithProgress(platformSettings.CleanCreekDuration, Strings.CleanCreekTitle, start, stop);
@@ -285,127 +315,60 @@ namespace OmenSuperHub {
         Logger.Error($"CleanCreek stop: {ex.Message}");
       } finally {
         RestoreFanControl();
-        AfterGuiChange();
+        AfterGuiChange(false);
       }
     }
 
-    internal static void GuiSetCpuPower(int watts) {
-      cpuPower = watts + " W";
-      smartLastPl1 = -1;
-      if (isCPUPowerControlSupported) {
-        if (watts > 254 && IsTwoBytePL4Supported()) {
-          SetCpuPowerLimitTwoByte(watts, watts);
-        } else {
-          SetCpuPowerLimit((byte)Math.Min(254, watts));
-        }
-      }
-      SaveConfig("CpuPower");
-    }
-
-    internal static void GuiClearCpuPower() {
-      cpuPower = "null";
-      smartLastPl1 = -1;
-      SaveConfig("CpuPower");
-      AfterGuiChange();
-    }
-
-    internal static void GuiSetGpuPowerFlags() {
+    internal static void GuiSetGpuPowerFlags(string name) {
       SetGpuPowerState(tgpPower == "on", ppabPower == "on", dState == "normal" ? 1 : 2);
+      SaveConfig(name);
+      SyncGpuPowerMenu();
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetTpp(int watts) {
+      if (watts < 20 || watts > 254 || platformSettings == null || !platformSettings.TppSupport) return;
+      tppRevision++;
       tppPower = watts + " W";
       SetConcurrentTdp((byte)watts);
       SaveConfig("TppPower");
+      if (tppTrackBar != null) tppTrackBar.Value = watts;
+      UpdateCheckedState("tppPowerGroup", Strings.SetTppSlider);
+      AfterGuiChange(false);
     }
 
     internal static void GuiClearTpp() {
+      tppRevision++;
       tppPower = "null";
       SaveConfig("TppPower");
-      AfterGuiChange();
+      UpdateCheckedState("tppPowerGroup", Strings.NotSet);
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetCpuMonitor(bool on) {
-      if (on) {
-        bool wasAllOff = !monitorCPU && !monitorGPU;
-        monitorCPU = true;
-        cpuTempReady = false;
-        rawPowerCPU = 0f;
-        rawFrequencyCPU = 0f;
-        CPUPower = 0f;
-        CPUFrequency = 0f;
-        if (wasAllOff) {
-          tempReady = false;
-          gpuTempReady = false;
-          StartHardwareMonitor();
-        } else {
-          SetCpuMonitorState(true);
-        }
-        SaveConfig("MonitorCPU");
-      } else {
-        if (!monitorGPU && fanControl == "auto") {
-          MessageBox.Show(Application.OpenForms.OfType<MainForm>().FirstOrDefault() ?? (Form)null,
-            Strings.MonitorAutoFanWarning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-          return;
-        }
-        monitorCPU = false;
-        cpuTempReady = false;
-        rawPowerCPU = 0f;
-        rawFrequencyCPU = 0f;
-        CPUPower = 0f;
-        CPUFrequency = 0f;
-        SetCpuMonitorState(false);
-        if (!monitorCPU && !monitorGPU) StopHardwareMonitor();
-        SaveConfig("MonitorCPU");
-      }
-      AfterGuiChange();
+      GuiSetMonitor(true, on);
     }
 
     internal static void GuiSetGpuMonitor(bool on) {
-      if (!hasNVIDIAGpu) return;
-      if (on) {
-        bool wasAllOff = !monitorCPU && !monitorGPU;
-        monitorGPU = true;
-        gpuTempReady = false;
-        rawPowerGPU = 0f;
-        rawFrequencyGPU = 0f;
-        GPUPower = 0f;
-        GPUFrequency = 0f;
-        if (hasStopAuto) autoStopMonitorGPU = false;
-        hasStartAuto = false;
-        autoStartMonitorGPU = true;
-        if (wasAllOff) {
-          tempReady = false;
-          cpuTempReady = false;
-          rawPowerCPU = 0f;
-          rawFrequencyCPU = 0f;
-          CPUPower = 0f;
-          CPUFrequency = 0f;
-          StartHardwareMonitor();
-        } else {
-          SetGpuMonitorState(true);
-        }
-        SaveConfig("MonitorGPU");
-      } else {
-        if (!monitorCPU && fanControl == "auto") {
-          MessageBox.Show(Application.OpenForms.OfType<MainForm>().FirstOrDefault() ?? (Form)null,
-            Strings.MonitorAutoFanWarning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-          return;
-        }
-        monitorGPU = false;
-        gpuTempReady = false;
-        rawPowerGPU = 0f;
-        rawFrequencyGPU = 0f;
-        GPUPower = 0f;
-        GPUFrequency = 0f;
-        if (hasStartAuto) autoStartMonitorGPU = false;
-        hasStopAuto = false;
-        autoStopMonitorGPU = true;
-        SetGpuMonitorState(false);
-        if (!monitorCPU && !monitorGPU) StopHardwareMonitor();
-        SaveConfig("MonitorGPU");
+      if (hasNVIDIAGpu) GuiSetMonitor(false, on);
+    }
+
+    private static void GuiSetMonitor(bool cpu, bool on, bool refresh = true) {
+      if (!on && !(cpu ? monitorGPU : monitorCPU) && fanControl == "auto") {
+        MessageBox.Show(mainForm, Strings.MonitorAutoFanWarning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        AfterGuiChange(false);
+        return;
       }
-      AfterGuiChange();
+      if (cpu) monitorCPU = on; else monitorGPU = on;
+      ResetReadings(cpu, !cpu);
+      if (!monitorCPU && !monitorGPU) StopHardwareMonitor();
+      else if (hwMonitorProcess == null) StartHardwareMonitor();
+      else if (cpu) SetCpuMonitorState(on);
+      else SetGpuMonitorState(on);
+      SaveConfig(cpu ? "MonitorCPU" : "MonitorGPU");
+      if (cpu) UpdateCheckedState("monitorCPUGroup", on ? Strings.MonitorCpuOn : Strings.MonitorCpuOff);
+      else UpdateCheckedState("monitorGPUGroup", on ? Strings.MonitorGpuOn : Strings.MonitorGpuOff);
+      if (refresh) AfterGuiChange(false);
     }
 
     internal static void GuiSetMonitorRefresh(string rate) {
@@ -419,16 +382,44 @@ namespace OmenSuperHub {
         SetMonitorInterval(1000);
       }
       SaveConfig("MonitorRefreshRate");
-      AfterGuiChange();
+      UpdateCheckedState("monitorRefreshGroup", monitorRefreshRate == "high" ? Strings.MonitorRefreshHigh : Strings.MonitorRefreshLow);
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetTempDisplay(string mode) {
       tempDisplayMode = mode == "raw" ? "raw" : "smoothed";
       SaveConfig("TempDisplayMode");
-      AfterGuiChange();
+      UpdateCheckedState("tempDisplayGroup", tempDisplayMode == "raw" ? Strings.TempRaw : Strings.TempSmoothed);
+      AfterGuiChange(false);
+    }
+
+    private static System.Windows.Forms.Timer dbTimer;
+
+    private static void SetDbTimerEnabled(bool enabled) {
+      if (enabled) {
+        dbTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        dbTimer.Tick += (s, e) => QueueDbTick();
+        dbTimer.Start();
+      } else {
+        dbTimer?.Dispose();
+        dbTimer = null;
+      }
+    }
+
+    private static void SyncDbMenu() {
+      if (performanceControlMenu != null) {
+        performanceControlMenu.Enabled = activeDb == null;
+        performanceControlMenu.ToolTipText = DbProgressText();
+      }
+      UpdateCheckedState("DBGroup", DBVersion == 1 ? Strings.DbUnlocked : Strings.DbNormal);
+    }
+
+    private static void ShowDbWarning(string warning) {
+      MessageBox.Show(mainForm, warning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     internal static bool GuiUnlockDb() {
+      if (activeDb != null) return false;
       if (IsAbove50Series()) {
         MessageBox.Show(Strings.DbNo50Series, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         GuiResetDbFields();
@@ -446,44 +437,31 @@ namespace OmenSuperHub {
       if (MessageBox.Show(Strings.PerfDbUnlockWarning, Strings.DbUnlockTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         return false;
       if (!ChangeDBVersion(1)) {
-        DBVersion = 2;
-        countDB = 0;
         ChangeDBState(true);
-        if (performanceControlMenu != null) { performanceControlMenu.Enabled = true; performanceControlMenu.ToolTipText = ""; }
-        SaveConfig("DBVersion");
+        GuiResetDbFields();
         MessageBox.Show(Strings.DbDriverChangeFailed, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-        AfterGuiChange();
         return false;
       }
-      DBVersion = 1;
-      countDB = countDBInit;
-      ChangeDBState(true);
-      SetGpuPowerState(true, true);
-      if (performanceControlMenu != null) {
-        performanceControlMenu.Enabled = false;
-        performanceControlMenu.ToolTipText = Strings.UnavailableReasonTip(countDB + 1);
-      }
-      SaveConfig("DBVersion");
-      AfterGuiChange();
+      if (!StartDbCountdown(false)) return false;
+      AfterGuiChange(false);
       return true;
     }
 
     private static void GuiResetDbFields() {
       DBVersion = 2;
-      countDB = 0;
-      if (performanceControlMenu != null) { performanceControlMenu.Enabled = true; performanceControlMenu.ToolTipText = ""; }
+      SyncDbMenu();
       SaveConfig("DBVersion");
-      AfterGuiChange();
+      AfterGuiChange(false);
     }
 
     internal static bool GuiRestoreDbNormal() {
+      if (activeDb != null) {
+        FinishDb(activeDb, false);
+        return true;
+      }
       if (!CheckDBVersion(2)) return false;
-      DBVersion = 2;
-      countDB = 0;
-      if (performanceControlMenu != null) { performanceControlMenu.Enabled = true; performanceControlMenu.ToolTipText = ""; }
-      ChangeDBState(true);
-      SaveConfig("DBVersion");
-      AfterGuiChange();
+      if (!ChangeDBState(true)) { ShowDbWarning(Strings.DbDriverChangeFailed); return false; }
+      GuiResetDbFields();
       return true;
     }
 
@@ -508,30 +486,31 @@ namespace OmenSuperHub {
         try { if (value) AutoStartEnable(); else AutoStartDisable(); } catch (Exception ex) { Logger.Error("AutoStart: " + ex.Message); }
       });
       SaveConfig("AutoStart");
-      AfterGuiChange();
+      UpdateCheckedState("autoStartGroup", on ? Strings.Enable : Strings.Disable);
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetFloatingBar(bool on) {
       floatingBar = on ? "on" : "off";
       if (on) ShowFloatingForm(); else CloseFloatingForm();
       SaveConfig("FloatingBar");
-      AfterGuiChange();
+      UpdateCheckedState("floatingBarGroup", on ? Strings.FloatingShow : Strings.FloatingHide);
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetFloatingSize(int px) {
       textSize = Math.Max(24, Math.Min(72, px));
-      if (floatingForm != null && floatingForm.Visible) {
-        try { floatingForm.SetText(monitorText(), textSize, floatingBarLoc, GetFloatingScreen()); } catch { }
-      }
+      if (textSizeTrackBar != null) textSizeTrackBar.Value = textSize / 4;
       SaveConfig("FloatingBarSize");
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetFloatingLoc(string loc) {
       floatingBarLoc = loc;
       floatingPosX = floatingPosY = -1; // 回到锚点时清除自定义坐标
-      UpdateFloatingText();
       SaveConfig("FloatingBarLoc");
-      AfterGuiChange();
+      UpdateCheckedState("floatingBarLocGroup", loc == "left" ? Strings.FloatingLocLeft : Strings.FloatingLocRight);
+      AfterGuiChange(false);
     }
 
     // 开启/关闭 Alt 拖动（设置页与托盘菜单共用）
@@ -543,7 +522,7 @@ namespace OmenSuperHub {
         try { form.SetAltDragEnabled(enabled); } catch { }
       }
       SaveConfig("FloatingAltDrag");
-      AfterGuiChange();
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetFloatingScreen(string deviceName) {
@@ -553,7 +532,7 @@ namespace OmenSuperHub {
         ShowFloatingForm();
       }
       SaveConfig("FloatingBarScreen");
-      AfterGuiChange();
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetCustomIcon(string kind) {
@@ -563,13 +542,15 @@ namespace OmenSuperHub {
       else if (kind == "custom") SetCustomIcon();
       else if (kind == "dynamic") UpdateDynamicIcon();
       SaveConfig("CustomIcon");
-      AfterGuiChange();
+      UpdateCheckedState("customIconGroup", kind == "custom" ? Strings.IconCustom : kind == "dynamic" ? Strings.IconDynamic : Strings.IconOriginal);
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetDataLocalize(bool on) {
       dataLocalize = on ? "on" : "off";
       SaveConfig("DataLocalize");
-      AfterGuiChange();
+      UpdateCheckedState("dataLocalizeGroup", on ? Strings.Enable : Strings.Disable);
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetOmenKeyAction(string action) {
@@ -623,15 +604,15 @@ namespace OmenSuperHub {
         default: return;
       }
       SaveConfig(key);
-      RefreshMonitorDisplay();
-      AfterGuiChange();
+      UpdateMonitorMetricCheckedStates();
+      AfterGuiChange(false);
     }
 
     internal static void GuiSetMonitorFan(bool on) {
       monitorFan = on;
       SaveConfig("MonitorFan");
-      RefreshMonitorDisplay();
-      AfterGuiChange();
+      UpdateCheckedState("monitorFanGroup", on ? Strings.MonitorFanOn : Strings.MonitorFanOff);
+      AfterGuiChange(false);
     }
   }
 }

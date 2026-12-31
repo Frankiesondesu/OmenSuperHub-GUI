@@ -43,14 +43,21 @@ namespace OmenSuperHub {
         private bool _syncing;
         private bool _voltageInited, _iccInited;
         private bool _gfxInit;
-        private int _clockMinTick = 21, _clockMaxTick = 63;
+        private byte _supportedModes;
+        private bool _hasLoadLine;
+        private int _loadLineLevels;
 
         public PagePerformance(MainForm host) : base(host) { }
 
+        protected override bool ScrollOverSliders => true;
         public override string PageTitle { get { return Strings.NavPerformance; } }
         public override string PageSubtitle { get { return Strings.PerfSubtitle; } }
 
         public override void Build() {
+          // BIOS capabilities are stable for the lifetime of this window.
+          _supportedModes = GetSupportedGfxModes();
+          _hasLoadLine = IsLoadLineSupported();
+          if (_hasLoadLine) _loadLineLevels = GetLoadLineSupportLevels();
           BuildCpuPowerCard();
           BuildLoadLineCard();
           BuildVoltageCard();
@@ -82,14 +89,10 @@ namespace OmenSuperHub {
           };
           _cpuCard.Controls.Add(_cpuLimitToggle);
 
-          _cpuPowerSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 10, Maximum = IsTwoBytePL4Supported() ? 300 : 254, Value = 100, Step = 1, Suffix = " W" };
-          _cpuPowerSlider.ValueChanged += (s, e) => {
-            if (_syncing) return;
-            if (_cpuLimitToggle.Checked) GuiSetCpuPower(_cpuPowerSlider.Value);
-          };
+          _cpuPowerSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 5, Maximum = isCPUPowerControlSupported ? cpuPowerMaximum.Value : 254, Value = 100, Step = 1, Suffix = " W" };
           _cpuPowerSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            if (_cpuLimitToggle.Checked) AfterGuiChange();
+            if (_cpuLimitToggle.Checked) GuiSetCpuPower(_cpuPowerSlider.Value);
           };
           _cpuCard.Controls.Add(_cpuPowerSlider);
 
@@ -103,13 +106,9 @@ namespace OmenSuperHub {
 
           AddCardLabel(_cpuCard, Strings.PerfPl4Label, 11.5f, Theme.TextFaint, "lblPl4Hint", false, true);
           _pl4Slider = new ModernSlider { BackColor = Theme.Card, Minimum = 0, Maximum = 254, Value = 0, Step = 1, Suffix = " W" };
-          _pl4Slider.ValueChanged += (s, e) => {
-            if (_syncing) return;
-            GuiSetPl4(_pl4Slider.Value);
-          };
           _pl4Slider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            AfterGuiChange();
+            GuiSetPl4(_pl4Slider.Value);
           };
           _cpuCard.Controls.Add(_pl4Slider);
         }
@@ -130,7 +129,8 @@ namespace OmenSuperHub {
               SetLoadLine(idx);
               SaveConfig("AcLoadLine");
             }
-            AfterGuiChange();
+            UpdateCheckedState("acLoadLineGroup", idx <= 0 ? Strings.NotSet : (180 - 10 * idx).ToString());
+            AfterGuiChange(false);
           };
           _loadLineCard.Controls.Add(_loadLineSeg);
         }
@@ -245,9 +245,7 @@ namespace OmenSuperHub {
           _tgpToggle.CheckedChanged += (s, e) => {
             if (_syncing) return;
             tgpPower = _tgpToggle.Checked ? "on" : "off";
-            GuiSetGpuPowerFlags();
-            SaveConfig("TgpPower");
-            AfterGuiChange();
+            GuiSetGpuPowerFlags("TgpPower");
           };
           _gpuPowerCard.Controls.Add(_tgpToggle);
 
@@ -255,9 +253,7 @@ namespace OmenSuperHub {
           _ppabToggle.CheckedChanged += (s, e) => {
             if (_syncing) return;
             ppabPower = _ppabToggle.Checked ? "on" : "off";
-            GuiSetGpuPowerFlags();
-            SaveConfig("PpabPower");
-            AfterGuiChange();
+            GuiSetGpuPowerFlags("PpabPower");
           };
           _gpuPowerCard.Controls.Add(_ppabToggle);
 
@@ -267,9 +263,7 @@ namespace OmenSuperHub {
           _dStateSeg.SelectedIndexChanged += (s, e) => {
             if (_syncing) return;
             dState = _dStateSeg.SelectedIndex == 1 ? "low" : "normal";
-            GuiSetGpuPowerFlags();
-            SaveConfig("DState");
-            AfterGuiChange();
+            GuiSetGpuPowerFlags("DState");
           };
           _gpuPowerCard.Controls.Add(_dStateSeg);
 
@@ -287,13 +281,9 @@ namespace OmenSuperHub {
           _gpuPowerCard.Controls.Add(_tppToggle);
 
           _tppSlider = new ModernSlider { BackColor = Theme.Card, Minimum = 20, Maximum = 254, Value = 60, Step = 1, Suffix = " W" };
-          _tppSlider.ValueChanged += (s, e) => {
-            if (_syncing) return;
-            if (_tppToggle.Checked) GuiSetTpp(_tppSlider.Value);
-          };
           _tppSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            if (_tppToggle.Checked) AfterGuiChange();
+            if (_tppToggle.Checked) GuiSetTpp(_tppSlider.Value);
           };
           _gpuPowerCard.Controls.Add(_tppSlider);
         }
@@ -309,20 +299,13 @@ namespace OmenSuperHub {
           _coreSlider.Formatter = v => (v * 15) + " MHz";
           _coreSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            gpuCoreOverclock = _coreSlider.Value * 15;
-            int val = gpuCoreOverclock;
-            Task.Run(() => SetCoreClockOffset(val));
-            SaveConfig("GpuCoreOverclock");
-            AfterGuiChange();
+            GuiSetCoreOffset(_coreSlider.Value * 15);
           };
           _gpuTuneCard.Controls.Add(_coreSlider);
           _coreReset = MakeSmallButton(Strings.PerfReset, Theme.Card, ButtonKind.Secondary);
           _coreReset.Click += (s, e) => {
             if (_syncing) return;
-            gpuCoreOverclock = -1;
-            Task.Run(() => SetCoreClockOffset(0));
-            SaveConfig("GpuCoreOverclock");
-            AfterGuiChange();
+            GuiSetCoreOffset(-1);
           };
           _gpuTuneCard.Controls.Add(_coreReset);
 
@@ -332,20 +315,13 @@ namespace OmenSuperHub {
           _memSlider.Formatter = v => (v * 100) + " MHz";
           _memSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            gpuMemoryOverclock = _memSlider.Value * 100;
-            int val = gpuMemoryOverclock;
-            Task.Run(() => SetMemoryClockOffset(val));
-            SaveConfig("GpuMemoryOverclock");
-            AfterGuiChange();
+            GuiSetMemoryOffset(_memSlider.Value * 100);
           };
           _gpuTuneCard.Controls.Add(_memSlider);
           _memReset = MakeSmallButton(Strings.PerfReset, Theme.Card, ButtonKind.Secondary);
           _memReset.Click += (s, e) => {
             if (_syncing) return;
-            gpuMemoryOverclock = -1;
-            Task.Run(() => SetMemoryClockOffset(0));
-            SaveConfig("GpuMemoryOverclock");
-            AfterGuiChange();
+            GuiSetMemoryOffset(-1);
           };
           _gpuTuneCard.Controls.Add(_memReset);
 
@@ -355,20 +331,13 @@ namespace OmenSuperHub {
           _clockSlider.Formatter = v => (v * 10) + " MHz";
           _clockSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            gpuClock = _clockSlider.Value * 10;
-            int val = gpuClock;
-            Task.Run(() => SetGPUClockLimit(val));
-            SaveConfig("GpuClock");
-            AfterGuiChange();
+            GuiSetGpuClock(_clockSlider.Value * 10);
           };
           _gpuTuneCard.Controls.Add(_clockSlider);
           _clockReset = MakeSmallButton(Strings.Unlimited, Theme.Card, ButtonKind.Secondary);
           _clockReset.Click += (s, e) => {
             if (_syncing) return;
-            gpuClock = 0;
-            Task.Run(() => SetGPUClockReset());
-            SaveConfig("GpuClock");
-            AfterGuiChange();
+            GuiSetGpuClock(0);
           };
           _gpuTuneCard.Controls.Add(_clockReset);
 
@@ -382,20 +351,13 @@ namespace OmenSuperHub {
           };
           _fpsSlider.DragCompleted += (s, e) => {
             if (_syncing) return;
-            maxFrameRate = IndexToFrameRate(_fpsSlider.Value);
-            int val = maxFrameRate;
-            Task.Run(() => NvApiWrapper.NVAPI_SetMaxFrameRate(val));
-            SaveConfig("MaxFrameRate");
-            AfterGuiChange();
+            GuiSetMaxFrameRate(IndexToFrameRate(_fpsSlider.Value));
           };
           _gpuTuneCard.Controls.Add(_fpsSlider);
           _fpsReset = MakeSmallButton(Strings.Unlimited, Theme.Card, ButtonKind.Secondary);
           _fpsReset.Click += (s, e) => {
             if (_syncing) return;
-            maxFrameRate = -1;
-            Task.Run(() => NvApiWrapper.NVAPI_SetMaxFrameRate(0));
-            SaveConfig("MaxFrameRate");
-            AfterGuiChange();
+            GuiSetMaxFrameRate(-1);
           };
           _gpuTuneCard.Controls.Add(_fpsReset);
         }
@@ -406,9 +368,11 @@ namespace OmenSuperHub {
           AddCardLabel(_dbCard, Strings.DbVersionMenu, 12.5f, Theme.TextDim, "lblDbTitle");
           _dbStatus = AddCardLabel(_dbCard, "", 12f, Theme.Text, "lblDbStatus", true);
           _dbUnlock = MakeSmallButton(Strings.PerfUnlockDb, Theme.Card, ButtonKind.Primary);
+          _dbUnlock.Help = Strings.PerfDbUnlockTooltip;
           _dbUnlock.Click += (s, e) => { if (!_syncing) GuiUnlockDb(); };
           _dbCard.Controls.Add(_dbUnlock);
           _dbNormal = MakeSmallButton(Strings.DbNormal, Theme.Card, ButtonKind.Secondary);
+          _dbNormal.Help = Strings.PerfDbNormalTooltip;
           _dbNormal.Click += (s, e) => { if (!_syncing) GuiRestoreDbNormal(); };
           _dbCard.Controls.Add(_dbNormal);
         }
@@ -485,7 +449,7 @@ namespace OmenSuperHub {
             y += 266 + gap;
           }
 
-          bool hasLoadLine = IsLoadLineSupported();
+          bool hasLoadLine = _hasLoadLine;
           _loadLineCard.Visible = hasLoadLine;
           if (hasLoadLine) {
             _loadLineCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(100));
@@ -516,7 +480,7 @@ namespace OmenSuperHub {
             _tppSlider.Visible = tpp;
             int h = tpp ? 222 : 140;
             _gpuPowerCard.SetBounds(Theme.S(PadX), Theme.S(y), Theme.S(contentW), Theme.S(h));
-            LayoutGpuPowerCard(contentW, h);
+            LayoutGpuPowerCard(contentW, tpp);
             y += h + gap;
           }
 
@@ -536,7 +500,7 @@ namespace OmenSuperHub {
 
           // 显卡模式切换走 BIOS WMI，不依赖当前是否检测到独显；
           // 集显（UMA）模式下独显被 BIOS 屏蔽时也必须保留入口，否则无法切回混合/独显。
-          bool hasGfx = GetSupportedGfxModes() != 0;
+          bool hasGfx = _supportedModes != 0;
           _gfxCard.Visible = hasGfx;
           if (hasGfx) {
             int h = 236;
@@ -598,13 +562,13 @@ namespace OmenSuperHub {
           _iccRefresh.SetBounds(Theme.S(146), Theme.S(128), Theme.S(180), Theme.S(30));
         }
 
-        private void LayoutGpuPowerCard(int w, int h) {
+        private void LayoutGpuPowerCard(int w, bool tpp) {
           _gpuPowerCard.Controls["lblGpuPowTitle"].SetBounds(Theme.S(18), Theme.S(12), Theme.S(w - 36), Theme.S(20));
           _tgpToggle.SetBounds(Theme.S(18), Theme.S(40), Theme.S(160), Theme.S(30));
           _ppabToggle.SetBounds(Theme.S(190), Theme.S(40), Theme.S(160), Theme.S(30));
           _gpuPowerCard.Controls["lblDState"].SetBounds(Theme.S(18), Theme.S(84), Theme.S(70), Theme.S(32));
           _dStateSeg.SetBounds(Theme.S(92), Theme.S(81), Theme.S(240), Theme.S(38));
-          if (_tppToggle.Visible) {
+          if (tpp) {
             _tppToggle.SetBounds(Theme.S(18), Theme.S(132), Theme.S(180), Theme.S(30));
             _tppSlider.SetBounds(Theme.S(18), Theme.S(170), Theme.S(w - 36), Theme.S(36));
           }
@@ -649,7 +613,7 @@ namespace OmenSuperHub {
           if (CpuVoltageService.IsIntelCpu() && !cpuVoltageProbeStarted) StartCpuVoltageProbe();
           if (IccMaxService.IsIntelPlatform() && !IccMaxService.XtuProbed && !iccMaxProbingUi) StartIccMaxProbe();
           // 显卡模式切换走 BIOS WMI，不依赖 hasNVIDIAGpu；UMA 模式下也必须初始化选项
-          if (!_gfxInit && GetSupportedGfxModes() != 0) {
+          if (!_gfxInit && _supportedModes != 0) {
             _gfxInit = true;
             InitGfxSegments();
           }
@@ -670,13 +634,12 @@ namespace OmenSuperHub {
             }
             RefreshGpuApps();
           }
-          SyncFromState();
         }
 
         private void InitGfxSegments() {
           _gfxModes.Clear();
           List<string> labels = new List<string>();
-          byte supported = GetSupportedGfxModes();
+          byte supported = _supportedModes;
           bool supportsUMA = (supported & 0x01) != 0;
           bool supportsHybrid = (supported & 0x02) != 0;
           bool supportsDiscrete = (supported & 0x04) != 0;
@@ -824,33 +787,18 @@ namespace OmenSuperHub {
           }
         }
 
-        private bool _dbWasUnlocked;
-
         private void RefreshDbStatus() {
           bool unlocked = DBVersion == 1;
-          if (unlocked) {
-            _dbStatus.Text = Strings.DbUnlocked + " · " + Strings.UnavailableReasonTip(countDB + 1);
+          if (activeDb != null) {
+            _dbStatus.Text = DbProgressText();
           } else {
-            _dbStatus.Text = Strings.DbNormal;
+            _dbStatus.Text = unlocked ? Strings.DbUnlocked : Strings.DbNormal;
           }
           _dbUnlock.Enabled = !unlocked;
           _dbNormal.Enabled = unlocked;
-          if (unlocked == _dbWasUnlocked) return;
-          _dbWasUnlocked = unlocked;
-          if (unlocked) {
-            // 解锁 DB 期间锁定 GPU 功耗/调节控件
-            SetChildrenEnabled(_gpuPowerCard, false);
-            SetChildrenEnabled(_gpuTuneCard, false);
-          } else {
-            SyncFromState();
-          }
-        }
-
-        private void SetChildrenEnabled(Control parent, bool enabled) {
-          foreach (Control c in parent.Controls) {
-            if (c is Label) continue;
-            if (c.Enabled != enabled) c.Enabled = enabled;
-          }
+          // Preserve the individual controls' enabled states when returning to normal.
+          _gpuPowerCard.Enabled = !unlocked;
+          _gpuTuneCard.Enabled = !unlocked;
         }
 
         public override void SyncFromState() {
@@ -858,18 +806,12 @@ namespace OmenSuperHub {
           try {
             // CPU 功耗
             if (isCPUPowerControlSupported) {
-              bool limited = cpuPower != "null" && cpuPower != "max";
+              int watts = SmartPowerPolicy.ParseWatts(cpuPower, _cpuPowerSlider.Maximum);
+              bool limited = watts > 0;
               _cpuLimitToggle.SetCheckedSilent(limited);
-              _cpuPowerSlider.Enabled = limited;
-              if (cpuPower == "max") {
-                _cpuPowerSlider.Value = 254;
-                _cpuLimitToggle.SetCheckedSilent(true);
-                _cpuPowerSlider.Enabled = true;
-              } else if (limited) {
-                int watts;
-                string raw = cpuPower.Replace(" W", "").Trim();
-                if (int.TryParse(raw, out watts) && watts >= 10 && watts <= _cpuPowerSlider.Maximum) _cpuPowerSlider.Value = watts;
-              }
+              _cpuLimitToggle.Enabled = activeDb == null;
+              _cpuPowerSlider.Enabled = limited && activeDb == null;
+              if (limited) _cpuPowerSlider.Value = watts;
               _smartPowerToggle.SetCheckedSilent(smartPower == "on");
               int pl4 = 0;
               if (pl4Power != null && pl4Power.Contains(" W")) {
@@ -878,8 +820,8 @@ namespace OmenSuperHub {
               _pl4Slider.Value = Math.Max(0, Math.Min(254, pl4));
             }
             // AC Load line
-            if (IsLoadLineSupported()) {
-              int levels = GetLoadLineSupportLevels();
+            if (_hasLoadLine) {
+              int levels = _loadLineLevels;
               if (_loadLineSeg.Items == null || _loadLineSeg.Items.Length != levels + 1) {
                 string[] items = new string[levels + 1];
                 items[0] = Strings.NotSet;
@@ -896,22 +838,14 @@ namespace OmenSuperHub {
               _tgpToggle.SetCheckedSilent(tgpPower == "on");
               _ppabToggle.SetCheckedSilent(ppabPower == "on");
               _dStateSeg.SetSelectedSilent(dState == "low" ? 1 : 0);
-              bool tppOn = tppPower != "null" && tppPower != "max";
-              _tppToggle.SetCheckedSilent(tppOn || tppPower == "max");
-              _tppSlider.Enabled = tppOn || tppPower == "max";
-              if (platformSettings != null && platformSettings.TppSupport) {
-                if (tppPower == "max") _tppSlider.Value = 254;
-                else if (tppOn) {
-                  int tw;
-                  if (int.TryParse(tppPower.Replace(" W", "").Trim(), out tw)) _tppSlider.Value = Math.Max(20, Math.Min(254, tw));
-                }
-              }
+              int tpp = SmartPowerPolicy.ParseWatts(tppPower, 254, 20);
+              _tppToggle.SetCheckedSilent(tpp > 0);
+              _tppSlider.Enabled = tpp > 0;
+              if (tpp > 0) _tppSlider.Value = tpp;
               // GPU 调节
               _coreSlider.Value = gpuCoreOverclock >= 0 ? Math.Max(0, Math.Min(18, gpuCoreOverclock / 15)) : 0;
               _memSlider.Value = gpuMemoryOverclock >= 0 ? Math.Max(0, Math.Min(16, gpuMemoryOverclock / 100)) : 0;
-              int clockMax = graphicsBoostClock > 0 ? (graphicsBoostClock + 300) / 10 : 63;
-              if (clockMax < 21) clockMax = 21;
-              _clockMaxTick = clockMax;
+              int clockMax = MaxClockTick;
               if (_clockSlider.Maximum != clockMax) _clockSlider.Maximum = clockMax;
               int clockTick = gpuClock >= 210 ? Math.Max(21, Math.Min(clockMax, gpuClock / 10)) : 21;
               _clockSlider.Value = clockTick;

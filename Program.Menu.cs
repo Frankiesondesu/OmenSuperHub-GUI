@@ -40,7 +40,7 @@ namespace OmenSuperHub {
               customIcon = "original";
               SaveConfig("CustomIcon");
               trayIcon.Icon = Properties.Resources.smallfan;
-              UpdateCheckedState("CustomIcon", Strings.IconOriginal);
+              UpdateCheckedState("customIconGroup", Strings.IconOriginal);
             }
           }
         }
@@ -54,6 +54,7 @@ namespace OmenSuperHub {
         case "dynamic": UpdateDynamicIcon(); break;
       }
 
+      if (supportDojo) kbControlInterface = LightingControlInterface.Dojo;
       BuildTrayMenu(trayIcon.ContextMenuStrip);
       // 延迟启动 Raw Input 监听，避免增加托盘初始化耗时
       var rawInputStartTimer = new System.Windows.Forms.Timer { Interval = 10 };
@@ -71,11 +72,11 @@ namespace OmenSuperHub {
       tooltipUpdateTimer.Start();
     }
 
-    static void BuildTrayMenu(ContextMenuStrip menu) {
-      menu.Items.Clear();
+    static TrayMenuState trayMenuState = new TrayMenuState();
 
-      menu.Closing -= TrayMenu_Closing;
-      menu.Closing += TrayMenu_Closing;
+    static void BuildTrayMenu(ContextMenuStrip menu) {
+      trayMenuState = new TrayMenuState();
+      while (menu.Items.Count > 0) menu.Items[menu.Items.Count - 1].Dispose();
 
       // 控制中心入口
       var openCenterItem = CreateMenuItem(Strings.OpenMainWindow, null, (s, e) => ShowMainWindow(), false);
@@ -238,11 +239,7 @@ namespace OmenSuperHub {
             }
             if (!string.IsNullOrWhiteSpace(result) && !duplicate) {
               item.Text = result;
-              SetCustomPresetName(presetKey, result);
-              SaveConfig(presetKey + "Name");
-              if (currentPreset == presetKey) {
-                UpdateTrayIconText();
-              }
+              GuiRenamePreset(presetKey, result);
             } else if (string.IsNullOrWhiteSpace(result)) {
               MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.RenamePresetError, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -256,7 +253,6 @@ namespace OmenSuperHub {
       menu.Items.Add(presetsMenu);
 
       menu.Items.Add(new ToolStripSeparator());
-      bool isBuiltInPreset = IsBuiltInPreset(currentPreset);
 
       ToolStripMenuItem fanConfigMenu = new ToolStripMenuItem(Strings.FanConfig);
       fanConfigMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.FanCurveNote) { Enabled = false });
@@ -372,7 +368,7 @@ namespace OmenSuperHub {
             fanControlMenu.Enabled = false;
             if (isFanCleanSupported) {
               SetMaxFanSpeedOff();
-              fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
+              StopFanAutoTimer();
               // 准备开始清洁
               Action start = () => {
                 SetFanLevel(platformSettings.CleanCreekCpuFanSpeed, platformSettings.CleanCreekGpuFanSpeed, Is3FanNb, true);
@@ -382,7 +378,7 @@ namespace OmenSuperHub {
               StartCleanCreekWithProgress(platformSettings.CleanCreekDuration, Strings.CleanCreekTitle, start, stop);
             } else if (isFanLegacyCleanSupported) {
               SetMaxFanSpeedOff();
-              fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
+              StopFanAutoTimer();
               Action start = () => SetLegacyCleanCreek(true);
               Action stop = () => StopCleanCreekAndRestore(fanControlMenu, true);
               StartCleanCreekWithProgress(platformSettings.CleanCreekDuration, Strings.CleanCreekTitle, start, stop);
@@ -392,46 +388,23 @@ namespace OmenSuperHub {
         fanControlMenu.DropDownItems.Add(new ToolStripSeparator());
       }
       fanControlMenu.DropDownItems.Add(CreateMenuItem(Strings.FanAuto, "fanControlGroup", (s, e) => {
-        fanControl = "auto";
-        SetMaxFanSpeedOff();
-        StartFanAutoTimer();
-        SaveConfig("FanControl");
-      }, true));
+        GuiSetFanControlMode("auto");
+      }, fanControl == "auto"));
       fanControlMenu.DropDownItems.Add(CreateMenuItem(Strings.FanMax, "fanControlGroup", (s, e) => {
-        fanControl = "max";
-        SetMaxFanSpeedOn();
-        fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
-        SaveConfig("FanControl");
-      }, false));
-      fanControlMenu.DropDownItems.Add(CreateMenuItem(Strings.SetFanSpeedSlider, "fanControlGroup", (s, e) => { }, false));
+        GuiSetFanControlMode("max");
+      }, fanControl == "max"));
+      fanControlMenu.DropDownItems.Add(CreateMenuItem(Strings.SetFanSpeedSlider, "fanControlGroup", (s, e) => { }, fanControl.Contains(" RPM")));
       fanTrackBar = new ToolStripTrackBar();
       fanTrackBar.Minimum = 0;
       fanTrackBar.Maximum = platformMaxFanSpeed > 0 ? (int)(platformMaxFanSpeed * 1.1 / 100) : 64;
-      fanTrackBar.Value = fanTrackBar.Maximum / 2;
+      int savedRpm;
+      fanTrackBar.Value = int.TryParse(fanControl.Replace(" RPM", ""), out savedRpm) ? savedRpm / 100 : fanTrackBar.Maximum / 2;
       fanTrackBar.TickFrequency = fanTrackBar.Maximum - fanTrackBar.Minimum;
       fanTrackBar.Width = 800;
 
       fanValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{fanTrackBar.Value * 100} RPM")) { Enabled = false };
 
-      fanTrackBar.ValueChanged += (sender, e) => {
-        fanControl = fanTrackBar.Value * 100 + " RPM";
-        fanValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{fanTrackBar.Value * 100} RPM");
-        fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
-        SetFanLevel((byte)fanTrackBar.Value, (byte)fanTrackBar.Value, Is3FanNb);
-        SaveConfig("FanControl");
-        UpdateCheckedState("fanControlGroup", Strings.SetFanSpeedSlider);
-      };
-
-      fanTrackBar.MouseDown += (sender, e) => {
-        SetMaxFanSpeedOff();
-        fanControlTimer.Change(Timeout.Infinite, Timeout.Infinite);
-        SetFanLevel((byte)fanTrackBar.Value, (byte)fanTrackBar.Value, Is3FanNb);
-        UpdateCheckedState("fanControlGroup", Strings.SetFanSpeedSlider);
-      };
-
-      fanTrackBar.MouseUp += (sender, e) => {
-        SaveConfig("FanControl");
-      };
+      fanTrackBar.BindCommit(fanValueLabel, v => $"{v * 100} RPM", v => GuiSetFanManualRpm(v * 100));
 
       fanControlMenu.DropDownItems.Add(fanTrackBar);
       fanControlMenu.DropDownItems.Add(fanValueLabel);
@@ -609,19 +582,19 @@ namespace OmenSuperHub {
 
         cpuPowerMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.PerfCpuPowerTip) { Enabled = false });
         cpuPowerMenu.DropDownItems.Add(new ToolStripSeparator());
-        cpuPowerMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "cpuPowerGroup", (s, e) => {
-          cpuPower = "null";
-          SaveConfig("CpuPower");
-        }, true));
+        int configuredCpu = SmartPowerPolicy.ParseWatts(cpuPower, cpuPowerMaximum.Value);
+        cpuPowerMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "cpuPowerGroup", (s, e) => GuiClearCpuPower(), configuredCpu == 0));
         // 添加提示（只读）
-        ToolStripMenuItem cpuPowerSliderItem = CreateMenuItem(Strings.SetCpuPowerSlider, "cpuPowerGroup", (s, e) => { }, false);
+        ToolStripMenuItem cpuPowerSliderItem = CreateMenuItem(Strings.SetCpuPowerSlider, "cpuPowerGroup", (s, e) => { }, configuredCpu > 0);
         cpuPowerMenu.DropDownItems.Add(cpuPowerSliderItem);
 
         // 创建滑块项
         cpuPowerTrackBar = new ToolStripTrackBar();
-        cpuPowerTrackBar.Minimum = 10;
-        cpuPowerTrackBar.Maximum = 254;
-        if (platformSettings != null) {
+        cpuPowerTrackBar.Minimum = 5;
+        cpuPowerTrackBar.Maximum = cpuPowerMaximum.Value;
+        if (configuredCpu > 0) {
+          cpuPowerTrackBar.Value = configuredCpu;
+        } else if (platformSettings != null) {
           cpuPowerTrackBar.Value = platformSettings.NbPL1UpperBoundPerformance > 0 ? platformSettings.NbPL1UpperBoundPerformance : 100;
         } else {
           cpuPowerTrackBar.Value = 100;
@@ -632,25 +605,7 @@ namespace OmenSuperHub {
         // 显示当前值的只读标签
         cpuPowerValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{cpuPowerTrackBar.Value} W")) { Enabled = false };
 
-        // 滑块值改变时更新标签并应用设置
-        cpuPowerTrackBar.ValueChanged += (sender, e) => {
-          int val = cpuPowerTrackBar.Value;
-          cpuPowerValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{val} W");
-          cpuPower = cpuPowerTrackBar.Value + " W";
-          if (isCPUPowerControlSupported)
-            SetCpuPowerLimit((byte)cpuPowerTrackBar.Value);
-          SaveConfig("CpuPower");
-          UpdateCheckedState("cpuPowerGroup", Strings.SetCpuPowerSlider);
-        };
-
-        // 鼠标松开
-        cpuPowerTrackBar.MouseUp += (sender, e) => {
-          cpuPower = cpuPowerTrackBar.Value + " W";
-          if (isCPUPowerControlSupported)
-            SetCpuPowerLimit((byte)cpuPowerTrackBar.Value);
-          SaveConfig("CpuPower");
-          UpdateCheckedState("cpuPowerGroup", Strings.SetCpuPowerSlider);
-        };
+        cpuPowerTrackBar.BindCommit(cpuPowerValueLabel, v => $"{v} W", GuiSetCpuPower);
 
         cpuPowerMenu.DropDownItems.Add(cpuPowerTrackBar);
         cpuPowerMenu.DropDownItems.Add(cpuPowerValueLabel);
@@ -694,34 +649,19 @@ namespace OmenSuperHub {
         ToolStripMenuItem tppMenu = new ToolStripMenuItem(Strings.PpabPowerMenu);
         tppMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.PerfTppTip) { Enabled = false });
         tppMenu.DropDownItems.Add(new ToolStripSeparator());
-        tppMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "tppPowerGroup", (s, e) => {
-          tppPower = "null";
-          SaveConfig("TppPower");
-        }, true));
-        tppMenu.DropDownItems.Add(CreateMenuItem(Strings.SetTppSlider, "tppPowerGroup", (s, e) => { }, false));
+        int configuredTpp = SmartPowerPolicy.ParseWatts(tppPower, 254, 20);
+        tppMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "tppPowerGroup", (s, e) => GuiClearTpp(), configuredTpp == 0));
+        tppMenu.DropDownItems.Add(CreateMenuItem(Strings.SetTppSlider, "tppPowerGroup", (s, e) => { }, configuredTpp > 0));
         tppTrackBar = new ToolStripTrackBar();
         tppTrackBar.Minimum = 20;
         tppTrackBar.Maximum = 254;
-        tppTrackBar.Value = platformSettings != null ? platformSettings.TppMaxValue : 60;
+        tppTrackBar.Value = configuredTpp > 0 ? configuredTpp : (platformSettings != null ? platformSettings.TppMaxValue : 60);
         tppTrackBar.TickFrequency = tppTrackBar.Maximum - tppTrackBar.Minimum;
         tppTrackBar.Width = 800;
 
         tppValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{tppTrackBar.Value} W")) { Enabled = false };
 
-        tppTrackBar.ValueChanged += (sender, e) => {
-          tppValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{tppTrackBar.Value} W");
-          tppPower = tppTrackBar.Value + " W";
-          SetConcurrentTdp((byte)tppTrackBar.Value);
-          SaveConfig("TppPower");
-          UpdateCheckedState("tppPowerGroup", Strings.SetTppSlider);
-        };
-
-        tppTrackBar.MouseUp += (sender, e) => {
-          tppPower = tppTrackBar.Value + " W";
-          SetConcurrentTdp((byte)tppTrackBar.Value);
-          SaveConfig("TppPower");
-          UpdateCheckedState("tppPowerGroup", Strings.SetTppSlider);
-        };
+        tppTrackBar.BindCommit(tppValueLabel, v => $"{v} W", GuiSetTpp);
 
         tppMenu.DropDownItems.Add(tppTrackBar);
         tppMenu.DropDownItems.Add(tppValueLabel);
@@ -747,11 +687,9 @@ namespace OmenSuperHub {
       if (hasNVIDIAGpu) {
         ToolStripMenuItem gpuCoreOverclockMenu = new ToolStripMenuItem(Strings.GpuCoreOverclock);
         gpuCoreOverclockMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "gpuCoreOverclockGroup", (s, e) => {
-          gpuCoreOverclock = -1;
-          Task.Run(() => SetCoreClockOffset(0));
-          SaveConfig("GpuCoreOverclock");
-        }, true));
-        gpuCoreOverclockMenu.DropDownItems.Add(CreateMenuItem(Strings.SetGpuCoreOverclockSlider, "gpuCoreOverclockGroup", (s, e) => { }, false));
+          GuiSetCoreOffset(-1);
+        }, gpuCoreOverclock < 0));
+        gpuCoreOverclockMenu.DropDownItems.Add(CreateMenuItem(Strings.SetGpuCoreOverclockSlider, "gpuCoreOverclockGroup", (s, e) => { }, gpuCoreOverclock >= 0));
         gpuCoreOverclockTrackBar = new ToolStripTrackBar();
         gpuCoreOverclockTrackBar.Minimum = 0;
         gpuCoreOverclockTrackBar.Maximum = 18;
@@ -759,31 +697,16 @@ namespace OmenSuperHub {
         gpuCoreOverclockTrackBar.TickFrequency = gpuCoreOverclockTrackBar.Maximum - gpuCoreOverclockTrackBar.Minimum;
         gpuCoreOverclockTrackBar.Width = 800;
         gpuCoreOverclockValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{gpuCoreOverclockTrackBar.Value * 15} MHz")) { Enabled = false };
-        gpuCoreOverclockTrackBar.ValueChanged += (sender, e) => {
-          int val = gpuCoreOverclockTrackBar.Value * 15;
-          gpuCoreOverclockValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{val} MHz");
-          gpuCoreOverclock = gpuCoreOverclockTrackBar.Value * 15;
-          Task.Run(() => SetCoreClockOffset(gpuCoreOverclock));
-          SaveConfig("GpuCoreOverclock");
-          UpdateCheckedState("gpuCoreOverclockGroup", Strings.SetGpuCoreOverclockSlider);
-        };
-        gpuCoreOverclockTrackBar.MouseUp += (sender, e) => {
-          gpuCoreOverclock = gpuCoreOverclockTrackBar.Value * 15;
-          Task.Run(() => SetCoreClockOffset(gpuCoreOverclock));
-          SaveConfig("GpuCoreOverclock");
-          UpdateCheckedState("gpuCoreOverclockGroup", Strings.SetGpuCoreOverclockSlider);
-        };
+        gpuCoreOverclockTrackBar.BindCommit(gpuCoreOverclockValueLabel, v => $"{v * 15} MHz", v => GuiSetCoreOffset(v * 15));
         gpuCoreOverclockMenu.DropDownItems.Add(gpuCoreOverclockTrackBar);
         gpuCoreOverclockMenu.DropDownItems.Add(gpuCoreOverclockValueLabel);
         performanceControlMenu.DropDownItems.Add(gpuCoreOverclockMenu);
 
         ToolStripMenuItem gpuMemoryOverclockMenu = new ToolStripMenuItem(Strings.GpuMemoryOverclock);
         gpuMemoryOverclockMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "gpuMemoryOverclockGroup", (s, e) => {
-          gpuMemoryOverclock = -1;
-          Task.Run(() => SetMemoryClockOffset(0));
-          SaveConfig("GpuMemoryOverclock");
-        }, true));
-        gpuMemoryOverclockMenu.DropDownItems.Add(CreateMenuItem(Strings.SetGpuMemoryOverclockSlider, "gpuMemoryOverclockGroup", (s, e) => { }, false));
+          GuiSetMemoryOffset(-1);
+        }, gpuMemoryOverclock < 0));
+        gpuMemoryOverclockMenu.DropDownItems.Add(CreateMenuItem(Strings.SetGpuMemoryOverclockSlider, "gpuMemoryOverclockGroup", (s, e) => { }, gpuMemoryOverclock >= 0));
         gpuMemoryOverclockTrackBar = new ToolStripTrackBar();
         gpuMemoryOverclockTrackBar.Minimum = 0;
         gpuMemoryOverclockTrackBar.Maximum = 16;
@@ -791,20 +714,7 @@ namespace OmenSuperHub {
         gpuMemoryOverclockTrackBar.TickFrequency = gpuMemoryOverclockTrackBar.Maximum - gpuMemoryOverclockTrackBar.Minimum;
         gpuMemoryOverclockTrackBar.Width = 800;
         gpuMemoryOverclockValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{gpuMemoryOverclockTrackBar.Value * 100} MHz")) { Enabled = false };
-        gpuMemoryOverclockTrackBar.ValueChanged += (sender, e) => {
-          int val = gpuMemoryOverclockTrackBar.Value * 100;
-          gpuMemoryOverclockValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{val} MHz");
-          gpuMemoryOverclock = gpuMemoryOverclockTrackBar.Value * 100;
-          Task.Run(() => SetMemoryClockOffset(gpuMemoryOverclock));
-          SaveConfig("GpuMemoryOverclock");
-          UpdateCheckedState("gpuMemoryOverclockGroup", Strings.SetGpuMemoryOverclockSlider);
-        };
-        gpuMemoryOverclockTrackBar.MouseUp += (sender, e) => {
-          gpuMemoryOverclock = gpuMemoryOverclockTrackBar.Value * 100;
-          Task.Run(() => SetMemoryClockOffset(gpuMemoryOverclock));
-          SaveConfig("GpuMemoryOverclock");
-          UpdateCheckedState("gpuMemoryOverclockGroup", Strings.SetGpuMemoryOverclockSlider);
-        };
+        gpuMemoryOverclockTrackBar.BindCommit(gpuMemoryOverclockValueLabel, v => $"{v * 100} MHz", v => GuiSetMemoryOffset(v * 100));
         gpuMemoryOverclockMenu.DropDownItems.Add(gpuMemoryOverclockTrackBar);
         gpuMemoryOverclockMenu.DropDownItems.Add(gpuMemoryOverclockValueLabel);
         performanceControlMenu.DropDownItems.Add(gpuMemoryOverclockMenu);
@@ -812,45 +722,19 @@ namespace OmenSuperHub {
         ToolStripMenuItem gpuClockMenu = new ToolStripMenuItem(Strings.GpuClockMenu);
         gpuClockMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.GraphicsBoostClockTip(graphicsBoostClock)) { Enabled = false });
         gpuClockMenu.DropDownItems.Add(CreateMenuItem(Strings.Unlimited, "gpuClockGroup", (s, e) => {
-          gpuClock = 0;
-          Task.Run(() => SetGPUClockReset());
-          SaveConfig("GpuClock");
-        }, true));
-        gpuClockMenu.DropDownItems.Add(CreateMenuItem(Strings.SetGpuClockSlider, "gpuClockGroup", (s, e) => { }, false));
+          GuiSetGpuClock(0);
+        }, gpuClock < 210));
+        gpuClockMenu.DropDownItems.Add(CreateMenuItem(Strings.SetGpuClockSlider, "gpuClockGroup", (s, e) => { }, gpuClock >= 210));
         gpuClockTrackBar = new ToolStripTrackBar();
-        // 1 tick = 10 MHz；21..63 = 210..630 MHz；默认档 150 = 1500 MHz
-        const int minTick = 21, safeMaxTick = 63, defaultTick = 150;
-        gpuClockTrackBar.Minimum = minTick;
-        int maxValue = graphicsBoostClock > 0 ? (graphicsBoostClock + 300) / 10 : safeMaxTick; // 探测失败回退安全上限 630 MHz
-        if (maxValue < minTick) maxValue = minTick;
-        gpuClockTrackBar.Maximum = maxValue;
-        gpuClockTrackBar.Value = Math.Min(defaultTick, maxValue);
+        gpuClockTrackBar.Minimum = 21;
+        gpuClockTrackBar.Maximum = MaxClockTick;
+        gpuClockTrackBar.Value = gpuClock >= 210 ? gpuClock / 10 : Math.Min(150, MaxClockTick);
         gpuClockTrackBar.TickFrequency = gpuClockTrackBar.Maximum - gpuClockTrackBar.Minimum;
         gpuClockTrackBar.Width = 800;
 
         gpuClockValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{gpuClockTrackBar.Value * 10} MHz")) { Enabled = false };
 
-        gpuClockTrackBar.MouseDown += (sender, e) => {
-          gpuClock = gpuClockTrackBar.Value * 10;
-          Task.Run(() => SetGPUClockLimit(gpuClock));
-          SaveConfig("GpuClock");
-          UpdateCheckedState("gpuClockGroup", Strings.SetGpuClockSlider);
-        };
-
-        gpuClockTrackBar.ValueChanged += (sender, e) => {
-          gpuClock = gpuClockTrackBar.Value * 10;
-          Task.Run(() => SetGPUClockLimit(gpuClock));
-          gpuClockValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{gpuClockTrackBar.Value * 10} MHz");
-          SaveConfig("GpuClock");
-          UpdateCheckedState("gpuClockGroup", Strings.SetGpuClockSlider);
-        };
-
-        gpuClockTrackBar.MouseUp += (sender, e) => {
-          gpuClock = gpuClockTrackBar.Value * 10;
-          Task.Run(() => SetGPUClockLimit(gpuClock));
-          SaveConfig("GpuClock");
-          UpdateCheckedState("gpuClockGroup", Strings.SetGpuClockSlider);
-        };
+        gpuClockTrackBar.BindCommit(gpuClockValueLabel, v => $"{v * 10} MHz", v => GuiSetGpuClock(v * 10));
 
         gpuClockMenu.DropDownItems.Add(gpuClockTrackBar);
         gpuClockMenu.DropDownItems.Add(gpuClockValueLabel);
@@ -861,45 +745,20 @@ namespace OmenSuperHub {
           ToolStripMenuItem maxFrameRateMenu = new ToolStripMenuItem(Strings.MaxFrameRateMenu);
           maxFrameRateMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.PerfMaxFrameRateTip) { Enabled = false });
           maxFrameRateMenu.DropDownItems.Add(CreateMenuItem(Strings.NotSet, "maxFrameRateGroup", (s, e) => {
-            maxFrameRate = -1;
-            Task.Run(() => NvApiWrapper.NVAPI_SetMaxFrameRate(0));
-            SaveConfig("MaxFrameRate");
-          }, true));
-          maxFrameRateMenu.DropDownItems.Add(CreateMenuItem(Strings.SetMaxFrameRateSlider, "maxFrameRateGroup", (s, e) => { }, false));
+            GuiSetMaxFrameRate(-1);
+          }, maxFrameRate < 0));
+          maxFrameRateMenu.DropDownItems.Add(CreateMenuItem(Strings.SetMaxFrameRateSlider, "maxFrameRateGroup", (s, e) => { }, maxFrameRate >= 0));
           maxFrameRateTrackBar = new ToolStripTrackBar();
           maxFrameRateTrackBar.Minimum = 0;
           maxFrameRateTrackBar.Maximum = Math.Max(0, frameRateMap.Count - 1);
-          maxFrameRateTrackBar.Value = maxFrameRateTrackBar.Maximum;
+          maxFrameRateTrackBar.Value = FrameRateToIndex(Math.Max(0, maxFrameRate));
           maxFrameRateTrackBar.TickFrequency = maxFrameRateTrackBar.Maximum - maxFrameRateTrackBar.Minimum;
           maxFrameRateTrackBar.Width = 800;
 
           maxFrameRateValueLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{IndexToFrameRate(maxFrameRateTrackBar.Value)} FPS")) { Enabled = false };
 
-          maxFrameRateTrackBar.MouseDown += (sender, e) => {
-            maxFrameRate = IndexToFrameRate(maxFrameRateTrackBar.Value);
-            System.Threading.Tasks.Task.Run(() => NvApiWrapper.NVAPI_SetMaxFrameRate(maxFrameRate));
-            SaveConfig("MaxFrameRate");
-            UpdateCheckedState("maxFrameRateGroup", Strings.SetMaxFrameRateSlider);
-          };
-
-          maxFrameRateTrackBar.ValueChanged += (sender, e) => {
-            maxFrameRate = IndexToFrameRate(maxFrameRateTrackBar.Value);
-            Task.Run(() => NvApiWrapper.NVAPI_SetMaxFrameRate(maxFrameRate));
-            SaveConfig("MaxFrameRate");
-            if (maxFrameRate > 0) {
-              maxFrameRateValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{IndexToFrameRate(maxFrameRateTrackBar.Value)} FPS");
-            } else {
-              maxFrameRateValueLabel.Text = string.Format(Strings.CurrentSliderValueTemp, Strings.Unlimited);
-            }
-            UpdateCheckedState("maxFrameRateGroup", Strings.SetMaxFrameRateSlider);
-          };
-
-          maxFrameRateTrackBar.MouseUp += (sender, e) => {
-            maxFrameRate = IndexToFrameRate(maxFrameRateTrackBar.Value);
-            System.Threading.Tasks.Task.Run(() => NvApiWrapper.NVAPI_SetMaxFrameRate(maxFrameRate));
-            SaveConfig("MaxFrameRate");
-            UpdateCheckedState("maxFrameRateGroup", Strings.SetMaxFrameRateSlider);
-          };
+          maxFrameRateTrackBar.BindCommit(maxFrameRateValueLabel,
+            v => v == 0 ? Strings.Unlimited : $"{IndexToFrameRate(v)} FPS", v => GuiSetMaxFrameRate(IndexToFrameRate(v)));
 
           maxFrameRateMenu.DropDownItems.Add(maxFrameRateTrackBar);
           maxFrameRateMenu.DropDownItems.Add(maxFrameRateValueLabel);
@@ -911,25 +770,14 @@ namespace OmenSuperHub {
           DBMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.PerfDbTip) { Enabled = false });
           DBMenu.DropDownItems.Add(new ToolStripSeparator());
         }
-        DBMenu.DropDownItems.Add(CreateMenuItem(Strings.DbUnlocked, "DBGroup", (s, e) => { }, false, Strings.PerfDbUnlockTooltip));
-        DBMenu.DropDownItems.Add(CreateMenuItem(Strings.DbNormal, "DBGroup", (s, e) => {
-          DBVersion = 2;
-          countDB = 0;
-          performanceControlMenu.Enabled = true;
-          performanceControlMenu.ToolTipText = "";
-          //ChangeDBVersion(DBVersion);
-
-          ChangeDBState(true);
-          SaveConfig("DBVersion");
-        }, true, Strings.PerfDbNormalTooltip));
+        DBMenu.DropDownItems.Add(StateItem(Strings.DbUnlocked, "DBGroup", () => GuiUnlockDb(), DBVersion == 1, Strings.PerfDbUnlockTooltip));
+        DBMenu.DropDownItems.Add(StateItem(Strings.DbNormal, "DBGroup", () => GuiRestoreDbNormal(), DBVersion == 2, Strings.PerfDbNormalTooltip));
         performanceControlMenu.DropDownItems.Add(DBMenu);
       }
       menu.Items.Add(performanceControlMenu);
 
       // ---- 灯光控制 ----
       if (kbType >= 0) {
-        if (supportDojo)
-          kbControlInterface = LightingControlInterface.Dojo;
         byte brightness = GetZoneBrightness(kbControlInterface);
         var colors = GetZoneStaticColor(kbControlInterface);
         ToolStripMenuItem lightingControlMenu = new ToolStripMenuItem(Strings.LightingControl);
@@ -1046,46 +894,8 @@ namespace OmenSuperHub {
 
       ToolStripMenuItem hardwareMonitorMenu = new ToolStripMenuItem(Strings.HwMonitor);
       ToolStripMenuItem monitorCPUMenu = new ToolStripMenuItem(Strings.MonitorCpuLabel);
-      monitorCPUMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorCpuOn, "monitorCPUGroup", (s, e) => {
-        bool wasAllOff = !monitorCPU && !monitorGPU;
-        monitorCPU = true;
-        cpuTempReady = false; // 等待获取到温度后再参与风扇控制
-        rawPowerCPU = 0f;     // 清除可能残留的脏功率值
-        rawFrequencyCPU = 0f;
-        CPUPower = 0f;
-        CPUFrequency = 0f;
-        if (wasAllOff) {
-          // 从全关状态重启监控进程
-          tempReady = false;
-          gpuTempReady = false;
-          StartHardwareMonitor();
-        } else {
-          SetCpuMonitorState(true);
-        }
-        SaveConfig("MonitorCPU");
-      }, true));
-      monitorCPUMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorCpuOff, "monitorCPUGroup", (s, e) => {
-        // 自动转速模式下禁止彻底关闭监控
-        if (!monitorGPU && fanControl == "auto") {
-          MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.MonitorAutoFanWarning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-          UpdateCheckedState("monitorCPUGroup", monitorCPU ? Strings.MonitorCpuOn : Strings.MonitorCpuOff);
-          skipCheckedUpdate = true;
-          return;
-        }
-        monitorCPU = false;
-        cpuTempReady = false;
-        rawPowerCPU = 0f;  // 关闭时清零，避免重新开启时读到旧值
-        rawFrequencyCPU = 0f;
-        CPUPower = 0f;
-        CPUFrequency = 0f;
-        SetCpuMonitorState(false);
-        // 若CPU和GPU均已关闭，停止监控进程
-        if (!monitorCPU && !monitorGPU) {
-          StopHardwareMonitor();
-        }
-        SaveConfig("MonitorCPU");
-        // 手动更新勾选状态（因为提前 return 会跳过 CreateMenuItem 的自动勾选）
-      }, false));
+      monitorCPUMenu.DropDownItems.Add(StateItem(Strings.MonitorCpuOn, "monitorCPUGroup", () => GuiSetCpuMonitor(true), monitorCPU));
+      monitorCPUMenu.DropDownItems.Add(StateItem(Strings.MonitorCpuOff, "monitorCPUGroup", () => GuiSetCpuMonitor(false), !monitorCPU));
       monitorCPUMenu.DropDownItems.Add(new ToolStripSeparator());
       monitorCPUMenu.DropDownItems.Add(CreateMonitorMetricItem(Strings.MonitorCpuTempLabel, "showCPUTempGroup", () => showCPUTemp, value => showCPUTemp = value, "ShowCPUTemp"));
       monitorCPUMenu.DropDownItems.Add(CreateMonitorMetricItem(Strings.MonitorCpuPowerLabel, "showCPUPowerGroup", () => showCPUPower, value => showCPUPower = value, "ShowCPUPower"));
@@ -1093,59 +903,8 @@ namespace OmenSuperHub {
       hardwareMonitorMenu.DropDownItems.Add(monitorCPUMenu);
       if (hasNVIDIAGpu) {
         ToolStripMenuItem monitorGPUMenu = new ToolStripMenuItem(Strings.MonitorGpuLabel);
-        monitorGPUMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorGpuOn, "monitorGPUGroup", (s, e) => {
-          bool wasAllOff = !monitorCPU && !monitorGPU;
-          monitorGPU = true;
-          gpuTempReady = false; // 等待获取到温度后再参与风扇控制
-          rawPowerGPU = 0f;     // 清除可能残留的脏功率值
-          rawFrequencyGPU = 0f;
-          GPUPower = 0f;
-          GPUFrequency = 0f;
-          if (hasStopAuto)
-            autoStopMonitorGPU = false;
-          //重置自动开启标志
-          hasStartAuto = false;
-          autoStartMonitorGPU = true;
-          if (wasAllOff) {
-            // 从全关状态重启监控进程
-            tempReady = false;
-            cpuTempReady = false;
-            rawPowerCPU = 0f;
-            rawFrequencyCPU = 0f;
-            CPUPower = 0f;
-            CPUFrequency = 0f;
-            StartHardwareMonitor();
-          } else {
-            SetGpuMonitorState(true);
-          }
-          SaveConfig("MonitorGPU");
-        }, true));
-        monitorGPUMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorGpuOff, "monitorGPUGroup", (s, e) => {
-          // 自动转速模式下禁止彻底关闭监控
-          if (!monitorCPU && fanControl == "auto") {
-            MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.MonitorAutoFanWarning, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            UpdateCheckedState("monitorGPUGroup", monitorGPU ? Strings.MonitorGpuOn : Strings.MonitorGpuOff);
-            skipCheckedUpdate = true;
-            return;
-          }
-          monitorGPU = false;
-          gpuTempReady = false;
-          rawPowerGPU = 0f;  // 关闭时清零，避免重新开启时读到旧值
-          rawFrequencyGPU = 0f;
-          GPUPower = 0f;
-          GPUFrequency = 0f;
-          if (hasStartAuto)
-            autoStartMonitorGPU = false;
-          //重置自动关闭标志
-          hasStopAuto = false;
-          autoStopMonitorGPU = true;
-          SetGpuMonitorState(false);
-          // 若CPU和GPU均已关闭，停止监控进程
-          if (!monitorCPU && !monitorGPU) {
-            StopHardwareMonitor();
-          }
-          SaveConfig("MonitorGPU");
-        }, false));
+        monitorGPUMenu.DropDownItems.Add(StateItem(Strings.MonitorGpuOn, "monitorGPUGroup", () => GuiSetGpuMonitor(true), monitorGPU));
+        monitorGPUMenu.DropDownItems.Add(StateItem(Strings.MonitorGpuOff, "monitorGPUGroup", () => GuiSetGpuMonitor(false), !monitorGPU));
         monitorGPUMenu.DropDownItems.Add(new ToolStripSeparator());
         monitorGPUMenu.DropDownItems.Add(CreateMonitorMetricItem(Strings.MonitorGpuTempLabel, "showGPUTempGroup", () => showGPUTemp, value => showGPUTemp = value, "ShowGPUTemp"));
         monitorGPUMenu.DropDownItems.Add(CreateMonitorMetricItem(Strings.MonitorGpuPowerLabel, "showGPUPowerGroup", () => showGPUPower, value => showGPUPower = value, "ShowGPUPower"));
@@ -1153,78 +912,34 @@ namespace OmenSuperHub {
         hardwareMonitorMenu.DropDownItems.Add(monitorGPUMenu);
       }
       ToolStripMenuItem monitorFanMenu = new ToolStripMenuItem(Strings.MonitorFanLabel);
-      monitorFanMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorFanOn, "monitorFanGroup", (s, e) => {
-        monitorFan = true;
-        SaveConfig("MonitorFan");
-      }, false));
-      monitorFanMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorFanOff, "monitorFanGroup", (s, e) => {
-        monitorFan = false;
-        SaveConfig("MonitorFan");
-      }, true));
+      monitorFanMenu.DropDownItems.Add(StateItem(Strings.MonitorFanOn, "monitorFanGroup", () => GuiSetMonitorFan(true), monitorFan));
+      monitorFanMenu.DropDownItems.Add(StateItem(Strings.MonitorFanOff, "monitorFanGroup", () => GuiSetMonitorFan(false), !monitorFan));
       hardwareMonitorMenu.DropDownItems.Add(monitorFanMenu);
       ToolStripMenuItem monitorRefreshMenu = new ToolStripMenuItem(Strings.MonitorRefresh);
-      monitorRefreshMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorRefreshHigh, "monitorRefreshGroup", (s, e) => {
-        monitorRefreshRate = "high";
-        tooltipUpdateTimer.Interval = 250;
-        SetMonitorInterval(250);
-        SaveConfig("MonitorRefreshRate");
-      }, false));
-      monitorRefreshMenu.DropDownItems.Add(CreateMenuItem(Strings.MonitorRefreshLow, "monitorRefreshGroup", (s, e) => {
-        monitorRefreshRate = "low";
-        tooltipUpdateTimer.Interval = 1000;
-        SetMonitorInterval(1000);
-        SaveConfig("MonitorRefreshRate");
-      }, true));
+      monitorRefreshMenu.DropDownItems.Add(StateItem(Strings.MonitorRefreshHigh, "monitorRefreshGroup", () => GuiSetMonitorRefresh("high"), monitorRefreshRate == "high"));
+      monitorRefreshMenu.DropDownItems.Add(StateItem(Strings.MonitorRefreshLow, "monitorRefreshGroup", () => GuiSetMonitorRefresh("low"), monitorRefreshRate != "high"));
       hardwareMonitorMenu.DropDownItems.Add(monitorRefreshMenu);
       ToolStripMenuItem tempDisplayMenu = new ToolStripMenuItem(Strings.TempDisplay);
-      tempDisplayMenu.DropDownItems.Add(CreateMenuItem(Strings.TempSmoothed, "tempDisplayGroup", (s, e) => {
-        tempDisplayMode = "smoothed";
-        SaveConfig("TempDisplayMode");
-      }, true));
-      tempDisplayMenu.DropDownItems.Add(CreateMenuItem(Strings.TempRaw, "tempDisplayGroup", (s, e) => {
-        tempDisplayMode = "raw";
-        SaveConfig("TempDisplayMode");
-      }, false));
+      tempDisplayMenu.DropDownItems.Add(StateItem(Strings.TempSmoothed, "tempDisplayGroup", () => GuiSetTempDisplay("smoothed"), tempDisplayMode != "raw"));
+      tempDisplayMenu.DropDownItems.Add(StateItem(Strings.TempRaw, "tempDisplayGroup", () => GuiSetTempDisplay("raw"), tempDisplayMode == "raw"));
       hardwareMonitorMenu.DropDownItems.Add(tempDisplayMenu);
       menu.Items.Add(hardwareMonitorMenu);
       ToolStripMenuItem floatingBarMenu = new ToolStripMenuItem(Strings.FloatingBar);
       floatingBarMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.FloatingToggleTip) { Enabled = false });
-      floatingBarMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingHide, "floatingBarGroup", (s, e) => {
-        floatingBar = "off";
-        CloseFloatingForm();
-        SaveConfig("FloatingBar");
-      }, true));
-      floatingBarMenu.DropDownItems.Add(CreateMenuItem(Strings.FloatingShow, "floatingBarGroup", (s, e) => {
-        floatingBar = "on";
-        ShowFloatingForm();
-        SaveConfig("FloatingBar");
-      }, false));
+      floatingBarMenu.DropDownItems.Add(StateItem(Strings.FloatingHide, "floatingBarGroup", () => GuiSetFloatingBar(false), floatingBar != "on"));
+      floatingBarMenu.DropDownItems.Add(StateItem(Strings.FloatingShow, "floatingBarGroup", () => GuiSetFloatingBar(true), floatingBar == "on"));
       floatingBarMenu.DropDownItems.Add(new ToolStripSeparator()); // Separator between groups
       floatingBarMenu.DropDownItems.Add(new ToolStripMenuItem(Strings.SetTextSizeSlider) { Enabled = false });
       textSizeTrackBar = new ToolStripTrackBar();
       textSizeTrackBar.Minimum = 6;
       textSizeTrackBar.Maximum = 18;
-      textSizeTrackBar.Value = 10;
+      textSizeTrackBar.Value = textSize / 4;
       textSizeTrackBar.TickFrequency = textSizeTrackBar.Maximum - textSizeTrackBar.Minimum;
       textSizeTrackBar.Width = 400;
 
       textSizeLabel = new ToolStripMenuItem(string.Format(Strings.CurrentSliderValueTemp, $"{textSizeTrackBar.Value * 4}")) { Enabled = false };
 
-      textSizeTrackBar.ValueChanged += (sender, e) => {
-        int calculatedSize = textSizeTrackBar.Value * 4; // 实际值 24 - 72
-        textSizeLabel.Text = string.Format(Strings.CurrentSliderValueTemp, $"{textSizeTrackBar.Value * 4}");
-        textSize = calculatedSize;
-
-        // 即时刷新浮窗
-        if (floatingForm != null && floatingForm.Visible) {
-          floatingForm.SetText(monitorText(), textSize, floatingBarLoc, GetFloatingScreen());
-        }
-        SaveConfig("FloatingBarSize");
-      };
-
-      textSizeTrackBar.MouseUp += (sender, e) => {
-        SaveConfig("FloatingBarSize");
-      };
+      textSizeTrackBar.BindCommit(textSizeLabel, v => (v * 4).ToString(), v => GuiSetFloatingSize(v * 4));
 
       floatingBarMenu.DropDownItems.Add(textSizeTrackBar);
       floatingBarMenu.DropDownItems.Add(textSizeLabel);
@@ -1300,7 +1015,6 @@ namespace OmenSuperHub {
       menu.Items.Add(floatingBarMenu);
       ToolStripMenuItem omenKeyMenu = new ToolStripMenuItem(Strings.OmenKeyMenu);
       omenKeyMenu.DropDownItems.Add(CreateMenuItem(Strings.OmenKeyDefault, "omenKeyGroup", (s, e) => {
-        tooltipUpdateTimer.Enabled = false;
         ApplyOmenKeyAction(OmenKeyActions.Default);
       }, omenKey == OmenKeyActions.Default));
       omenKeyMenu.DropDownItems.Add(CreateMenuItem(Strings.OmenKeyToggle, "omenKeyGroup", (s, e) => {
@@ -1512,8 +1226,32 @@ namespace OmenSuperHub {
       menu.Items.Add(new ToolStripSeparator()); // Separator between groups
       menu.Items.Add(CreateMenuItem(Strings.Exit, null, (s, e) => Exit(), false));
 
-      // 所有菜单项添加完毕后，递归挂载 Closing 事件
+      // 一次遍历完成事件挂载和分组索引，后续仅更新目标组。
       AttachClosingHandler(menu);
+      SyncFanTableMenu();
+      SyncFanResponseMenu();
+      SyncGpuPowerMenu();
+      UpdateCheckedState("acLoadLineGroup", int.TryParse(acLoadline, out int ll) && ll > 0 ? (180 - 10 * ll).ToString() : Strings.NotSet);
+      SyncDbMenu();
+      UpdateCheckedState("customIconGroup", customIcon == "custom" ? Strings.IconCustom : customIcon == "dynamic" ? Strings.IconDynamic : Strings.IconOriginal);
+      UpdateCheckedState("dataLocalizeGroup", dataLocalize == "on" ? Strings.Enable : Strings.Disable);
+      UpdateCheckedState("autoStartGroup", autoStart == "on" ? Strings.Enable : Strings.Disable);
+    }
+
+    static void SyncFanTableMenu() {
+      UpdateCheckedState("fanTableGroup", fanTable.Contains("balanced") ? Strings.FanBalancedMode :
+        fanTable.Contains("silent") ? Strings.FanSilentMode : fanTable.Contains("custom") ? Strings.FanCustomMode : Strings.FanCoolMode);
+    }
+
+    static void SyncFanResponseMenu() {
+      UpdateCheckedState("tempSensitivityGroup", tempSensitivity == "realtime" ? Strings.FanRespRealtime :
+        tempSensitivity == "medium" ? Strings.FanRespMedium : tempSensitivity == "low" ? Strings.FanRespLow : Strings.FanRespHigh);
+    }
+
+    static void SyncGpuPowerMenu() {
+      UpdateCheckedState("tgpPowerGroup", tgpPower == "on" ? Strings.Enable : Strings.Disable);
+      UpdateCheckedState("ppabPowerGroup", ppabPower == "on" ? Strings.Enable : Strings.Disable);
+      UpdateCheckedState("dStateGroup", dState == "normal" ? Strings.Standard : Strings.LowPower);
     }
 
     static void AttachClosingHandler(ToolStripDropDown dropDown) {
@@ -1521,8 +1259,9 @@ namespace OmenSuperHub {
       dropDown.Closing += TrayMenu_Closing;
 
       foreach (ToolStripItem item in dropDown.Items) {
-        if (item is ToolStripMenuItem menuItem && menuItem.HasDropDownItems) {
-          AttachClosingHandler(menuItem.DropDown);
+        if (item is ToolStripMenuItem menuItem) {
+          trayMenuState.Add(menuItem);
+          if (menuItem.HasDropDownItems) AttachClosingHandler(menuItem.DropDown);
         }
       }
     }
@@ -1676,99 +1415,6 @@ namespace OmenSuperHub {
       progressForm.ShowDialog();
 
       // 注意：ShowDialog 会阻塞直到窗体关闭，但内部倒计时和停止按钮正常工作
-    }
-
-    public class CustomTrackBar : TrackBar {
-      private const int WM_MOUSEWHEEL = 0x020A;
-
-      protected override void WndProc(ref Message m) {
-        if (m.Msg == WM_MOUSEWHEEL) {
-          // 解析滚轮滚动量
-          int delta = (short)((m.WParam.ToInt64() >> 16) & 0xFFFF);
-          Console.WriteLine($"delta: {delta}");
-          if (delta < 120 || delta > 120) {
-            delta = delta > 0 ? 120 : -120;
-          }
-          int newValue = this.Value + delta / 120;
-          if (newValue < this.Minimum) newValue = this.Minimum;
-          if (newValue > this.Maximum) newValue = this.Maximum;
-          if (newValue != this.Value)
-            this.Value = newValue;        // 触发 ValueChanged 事件
-
-          // 标记消息已处理，不再调用默认窗口过程
-          m.Result = IntPtr.Zero;
-          return;
-        }
-        base.WndProc(ref m);
-      }
-    }
-
-    public class ToolStripTrackBar : ToolStripControlHost {
-      public ToolStripTrackBar() : base(new CustomTrackBar()) {
-        // 确保宿主允许自定义宽度，内部控件填充
-        this.AutoSize = false;
-        this.Width = 800;          // 默认宽度
-        TrackBarControl.Dock = DockStyle.Fill;
-      }
-
-      // 公开内部 TrackBar 控件
-      public TrackBar TrackBarControl => Control as TrackBar;
-
-      // 常用属性代理
-      public int Minimum {
-        get => TrackBarControl.Minimum;
-        set => TrackBarControl.Minimum = value;
-      }
-
-      public int Maximum {
-        get => TrackBarControl.Maximum;
-        set => TrackBarControl.Maximum = value;
-      }
-
-      public int Value {
-        get => TrackBarControl.Value;
-
-        set {
-          int v = value;
-          if (v < TrackBarControl.Minimum) v = TrackBarControl.Minimum;
-          if (v > TrackBarControl.Maximum) v = TrackBarControl.Maximum;
-          if (v != value) Debug.WriteLine($"[TrackBar] clamp {value}->{v} ({TrackBarControl.Minimum}..{TrackBarControl.Maximum})");
-          TrackBarControl.Value = v;
-        }
-      }
-
-      public int TickFrequency {
-        get => TrackBarControl.TickFrequency;
-        set => TrackBarControl.TickFrequency = value;
-      }
-
-      public Orientation Orientation {
-        get => TrackBarControl.Orientation;
-        set => TrackBarControl.Orientation = value;
-      }
-
-      // 直接设置内部控件宽度（如果需要独立控制）
-      public int TrackBarWidth {
-        get => TrackBarControl.Width;
-        set => TrackBarControl.Width = value;
-      }
-
-      // 事件代理
-      public event EventHandler ValueChanged {
-        add => TrackBarControl.ValueChanged += value;
-        remove => TrackBarControl.ValueChanged -= value;
-      }
-
-      // 注意：使用 new 隐藏基类 MouseUp，并使用 MouseEventHandler
-      public new event MouseEventHandler MouseUp {
-        add => TrackBarControl.MouseUp += value;
-        remove => TrackBarControl.MouseUp -= value;
-      }
-
-      public new event MouseEventHandler MouseDown {
-        add => TrackBarControl.MouseDown += value;
-        remove => TrackBarControl.MouseDown -= value;
-      }
     }
 
     static void AddLightingUI(ToolStripMenuItem parentMenu, LightingDevice device, bool isKeyboard) {
@@ -2299,6 +1945,11 @@ namespace OmenSuperHub {
       }
     }
 
+    // Shared commands set their own checkmarks after validation, including on cancellation.
+    static ToolStripMenuItem StateItem(string text, string group, Action action, bool isChecked, string tip = null) {
+      return new ToolStripMenuItem(text, null, (s, e) => action()) { Tag = group, Checked = isChecked, ToolTipText = tip };
+    }
+
     static ToolStripMenuItem CreateMenuItem(string text, string group, EventHandler action, bool isChecked, string toolTip = null) {
       var item = new ToolStripMenuItem(text) {
         Tag = group,
@@ -2306,75 +1957,11 @@ namespace OmenSuperHub {
         ToolTipText = toolTip   // 设置提示文本
       };
       item.Click += (s, e) => {
-        if (item.Text == Strings.DbUnlocked) {
-          if (IsAbove50Series()) {
-            MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.DbNo50Series, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            DBVersion = 2;
-            countDB = 0;
-            performanceControlMenu.Enabled = true;
-            performanceControlMenu.ToolTipText = "";
-            SaveConfig("DBVersion");
-            UpdateCheckedState("DBGroup", Strings.DbNormal);
-            return;
-          }
-
-          if (!powerOnline) {
-            MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.PleaseConnectAC, Strings.Hint, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            DBVersion = 2;
-            countDB = 0;
-            performanceControlMenu.Enabled = true;
-            performanceControlMenu.ToolTipText = "";
-            SaveConfig("DBVersion");
-            UpdateCheckedState("DBGroup", Strings.DbNormal);
-            return;
-          }
-          if (!CheckDBVersion(1)) {
-            DBVersion = 2;
-            countDB = 0;
-            performanceControlMenu.Enabled = true;
-            performanceControlMenu.ToolTipText = "";
-            SaveConfig("DBVersion");
-            UpdateCheckedState("DBGroup", Strings.DbNormal);
-            return;
-          }
-          if (MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.PerfDbUnlockWarning, Strings.DbUnlockTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) {
-            if (!ChangeDBVersion(1)) {
-              DBVersion = 2;
-              countDB = 0;
-              ChangeDBState(true);
-              performanceControlMenu.Enabled = true;
-              performanceControlMenu.ToolTipText = "";
-              SaveConfig("DBVersion");
-              UpdateCheckedState("DBGroup", Strings.DbNormal);
-              MessageBox.Show(Application.OpenForms.OfType<HelpForm>().FirstOrDefault(), Strings.DbDriverChangeFailed, Strings.Error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-              return;
-            }
-
-            DBVersion = 1;
-            countDB = countDBInit;
-            // 启用DB驱动
-            ChangeDBState(true);
-            SetGpuPowerState(true, true);
-            performanceControlMenu.Enabled = false;
-            performanceControlMenu.ToolTipText = Strings.UnavailableReasonTip(countDB + 1);
-            SaveConfig("DBVersion");
-          } else {
-            return;
-          }
-        }
-        if (item.Text == Strings.DbNormal && !CheckDBVersion(2))
-          return;
-        if (item.Text == Strings.IconCustom && !CheckCustomIcon())
+        if (group == "customIconGroup" && item.Text == Strings.IconCustom && !CheckCustomIcon())
           return;
 
         action(s, e); // Perform the original action
-        if (group != null) {
-          if (skipCheckedUpdate) {
-            skipCheckedUpdate = false;
-          } else {
-            UpdateCheckedState(group, null, item);
-          }
-        }
+        if (group != null) UpdateCheckedState(group, null, item);
       };
       return item;
     }
@@ -2390,79 +1977,11 @@ namespace OmenSuperHub {
     }
 
     static void UpdateCheckedState(string group, string itemText = null, ToolStripMenuItem menuItemToCheck = null) {
-      if (menuItemToCheck == null) {
-        // 先尝试匹配相同 group 和名称的选项，防止不同菜单组出现同名冲突（如都有“开启”/“关闭”）
-        ToolStripMenuItem FindExact(ToolStripItemCollection items) {
-          foreach (ToolStripMenuItem item in items.OfType<ToolStripMenuItem>()) {
-            if (item.Text == itemText && string.Equals(item.Tag as string, group)) return item;
-            if (item.HasDropDownItems) {
-              var found = FindExact(item.DropDownItems);
-              if (found != null) return found;
-            }
-          }
-          return null;
-        }
-
-        menuItemToCheck = FindExact(trayIcon.ContextMenuStrip.Items) ?? FindMenuItem(trayIcon.ContextMenuStrip.Items, itemText);
-
-        if (menuItemToCheck == null)
-          return;
-      }
-
-      void UpdateMenuItemsCheckedState(ToolStripItemCollection items, ToolStripMenuItem clicked) {
-        foreach (ToolStripMenuItem menuItem in items.OfType<ToolStripMenuItem>()) {
-          // 检查是否属于同一个组
-          if (menuItem.Tag as string == group) {
-            menuItem.Checked = (menuItem == clicked);
-          }
-          // 如果当前项有子菜单，递归调用处理子菜单项
-          if (menuItem.HasDropDownItems) {
-            UpdateMenuItemsCheckedState(menuItem.DropDownItems, clicked);
-          }
-        }
-      }
-      // 从ContextMenuStrip的根菜单项开始递归
-      UpdateMenuItemsCheckedState(trayIcon.ContextMenuStrip.Items, menuItemToCheck);
+      trayMenuState.Select(group, itemText, menuItemToCheck);
     }
 
     static void SetMenuItemChecked(string group, string itemText, bool isChecked) {
-      if (trayIcon?.ContextMenuStrip == null) return;
-
-      ToolStripMenuItem FindExact(ToolStripItemCollection items) {
-        foreach (ToolStripMenuItem item in items.OfType<ToolStripMenuItem>()) {
-          if (item.Text == itemText && string.Equals(item.Tag as string, group)) return item;
-          if (item.HasDropDownItems) {
-            var found = FindExact(item.DropDownItems);
-            if (found != null) return found;
-          }
-        }
-        return null;
-      }
-
-      var menuItem = FindExact(trayIcon.ContextMenuStrip.Items);
-      if (menuItem != null) menuItem.Checked = isChecked;
-    }
-
-    // 递归查找指定文本的菜单项
-    static ToolStripMenuItem FindMenuItem(ToolStripItemCollection items, string itemText, int select = 2) {
-      foreach (ToolStripMenuItem menuItem in items.OfType<ToolStripMenuItem>()) {
-        if (menuItem.Text == itemText) {
-          return menuItem;
-        }
-
-        if (menuItem.HasDropDownItems) {
-          var foundItem = FindMenuItem(menuItem.DropDownItems, itemText);
-          if (foundItem != null) {
-            // 启用或禁用对应项
-            if (select == 1)
-              foundItem.Enabled = true;
-            else if (select == 0)
-              foundItem.Enabled = false;
-            return foundItem;
-          }
-        }
-      }
-      return null;
+      trayMenuState.SetChecked(group, itemText, isChecked);
     }
 
     /// <summary>

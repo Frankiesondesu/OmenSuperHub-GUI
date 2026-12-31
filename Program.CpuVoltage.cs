@@ -73,7 +73,9 @@ namespace OmenSuperHub {
         cpuVoltageCoreValueLabel.Text = CpuVoltageService.FormatOffset(cpuVoltageCoreTrackBar.Value);
         UpdateCheckedState("cpuVoltageCoreGroup", Strings.SetCpuVoltageSlider);
       };
-      cpuVoltageCoreTrackBar.MouseUp += (s, e) => ApplyCpuVoltageValue(false, cpuVoltageCoreTrackBar.Value);
+      cpuVoltageCoreTrackBar.Slider.MouseUp += (s, e) => {
+        if (e.Button == MouseButtons.Left) ApplyCpuVoltageValue(false, cpuVoltageCoreTrackBar.Value);
+      };
       cpuVoltageCoreMenu.DropDownItems.Add(cpuVoltageCoreTrackBar);
       cpuVoltageCoreMenu.DropDownItems.Add(cpuVoltageCoreValueLabel);
       cpuVoltageMenu.DropDownItems.Add(cpuVoltageCoreMenu);
@@ -103,7 +105,9 @@ namespace OmenSuperHub {
         cpuVoltageCacheValueLabel.Text = CpuVoltageService.FormatOffset(cpuVoltageCacheTrackBar.Value);
         UpdateCheckedState("cpuVoltageCacheGroup", Strings.SetCpuVoltageSlider);
       };
-      cpuVoltageCacheTrackBar.MouseUp += (s, e) => ApplyCpuVoltageValue(true, cpuVoltageCacheTrackBar.Value);
+      cpuVoltageCacheTrackBar.Slider.MouseUp += (s, e) => {
+        if (e.Button == MouseButtons.Left) ApplyCpuVoltageValue(true, cpuVoltageCacheTrackBar.Value);
+      };
       cpuVoltageCacheMenu.DropDownItems.Add(cpuVoltageCacheTrackBar);
       cpuVoltageCacheMenu.DropDownItems.Add(cpuVoltageCacheValueLabel);
       cpuVoltageMenu.DropDownItems.Add(cpuVoltageCacheMenu);

@@ -21,7 +21,9 @@ Control Center GUI
 =
 This branch adds a graphical control center on top of the original OmenSuperHub: dark theme, DPI-aware, borderless window. The original tray menu and all existing features are unchanged — you can keep using the tray only, or the control center only.
 
-Entry: the first item in the tray context menu ("Open Control Center"), or launch with `OmenSuperHub.exe --gui`. Inside the window, `Ctrl+1..7` switches pages and `Esc` closes the window (the app stays in the tray).
+The Control Center opens by default. Use `OmenSuperHub.exe --minimized` to start in the tray, then select **Open Control Center** from the tray menu.
+
+In the window, use `Ctrl+1` through `Ctrl+7` to switch pages, `Ctrl+F1` through `Ctrl+F6` to apply built-in presets, and `Ctrl+F7` through `Ctrl+F12` to apply custom presets. `Esc` restores a maximized window or closes a normal window. The app stays in the tray.
 
 * **Overview**: CPU / GPU temperature, power and frequency cards with live charts, quick preset switching, fan speeds, hardware info
 
@@ -77,6 +79,10 @@ dotnet build OmenSuperHub.csproj -c Release -p:Platform=x64
 ```
 
 You can also open `OmenSuperHub.sln` in Visual Studio and build `Release|x64`. `lib/System.Resources.Extensions.dll` is the reference required by the dotnet CLI build and is included in the repository.
+
+**Offline verification:** After restoring dependencies, run `python -X utf8 verify.py` from the source directory with Python 3 and the .NET SDK installed. This builds Release x64 and runs source checks and tests with simulated hardware and registry access. `--quick` skips the application build. `--rebuild --compare` forces a rebuild and compares dashboard updates and slider callbacks with local Git commit `67ed6ef`.
+
+Build output goes to `Bin/x64/Release/`. `--gui-report` checks an existing seven-page report for the same build. Run the application's `--gui-selftest` separately on a test machine: it initializes real hardware and restores settings.
 
 Syncing with Upstream
 =

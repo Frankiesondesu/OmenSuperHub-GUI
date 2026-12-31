@@ -24,38 +24,29 @@ def check(label, ok, detail=""):
 sp = read("Program.SmartPower.cs")
 cfg = read("Program.Config.cs")
 
-print("== 1. Preset gating ==")
-check("IsSmartPowerAllowedPreset defined", "static bool IsSmartPowerAllowedPreset" in sp)
-check("only Extreme + Performance allowed",
-      'return key == "PresetExtreme" || key == "PresetPerformance";' in sp)
-check("SmartPowerTick gated by preset", "IsSmartPowerAllowedPreset(currentPreset)" in sp)
-check("SmartFanMinRpm gated by preset",
-      "if (smartPower != \"on\" || !IsSmartPowerAllowedPreset(currentPreset)" in sp)
+print("== Controller wiring (policy behavior is tested by tests/OfflineTests.cs) ==")
+fans = read('Program.Fans.cs')
+menu = read('Program.Menu.cs')
+check("shared preset gate", "SmartPowerPolicy.Allowed(currentPreset)" in sp and "if (SmartPowerEnabled)" in fans)
+check("preset change invalidates samples", "ChangePowerConfiguration(() => ApplyPresetCore(targetPreset))" in cfg)
+check("config restore invalidates samples", "ChangePowerConfiguration(RestoreConfigCore)" in cfg)
+check("global config before preset branch", cfg.index('LoadLightingState(key)') < cfg.index('ApplyBuiltInPresetDefaults(currentPreset)'))
+check("no lighting write at startup", "ApplySavedLighting(" not in cfg + read('Program.cs'))
+check("shared CPU maximum", all('cpuPowerMaximum.Value' in s for s in (sp, cfg, menu)))
+check("no separate PL1 writes in config, tray or GUI", all('SetCpuPowerLimit(' not in s for s in (cfg, menu, read('Program.Gui.cs'))))
+check("tray commits on release", all(i + '.BindCommit(' in menu for i in ['fanTrackBar', 'cpuPowerTrackBar', 'tppTrackBar']))
+check("stale TPP skipped", "if (revision == tppRevision) RestoreTpp();" in cfg)
 
-print("== 2. Never raise power ==")
-check("minCap clamped to baseCap", "if (minCap > baseCap) minCap = baseCap;" in sp)
-check("cap clamped to baseCap", "if (cap > baseCap) cap = baseCap;" in sp)
-
-print("== 3. Anti-oscillation ==")
-check("30s throttle", "TotalSeconds < 30" in sp)
-check("wider gaming hysteresis 35/15", "gpuSmooth >= 35" in sp and "gpuSmooth < 15" in sp)
-check("deadband 8W", "Math.Abs(cap - smartLastPl1) >= 8" in sp)
-
-print("== 4. Preset switch resets smart state ==")
-check("reset smartLastPl1 on preset switch", "smartLastPl1 = -1;" in cfg)
-check("reset smartLastApply on preset switch", "smartLastApply = DateTime.MinValue;" in cfg)
-
-print("== 5. UI hint ==")
+print("== GUI controls ==")
 s = read("Strings.cs")
 pp = read(os.path.join("Gui", "PagePerformance.cs"))
 check("PerfSmartPowerTip string exists", "PerfSmartPowerTip =>" in s)
 check("tip shown next to toggle", 'Controls["lblSmartTip"]' in pp)
+check("wheel over performance sliders scrolls the page", "override bool ScrollOverSliders => true;" in pp)
 
-print("== 6. Build + selftest ==")
-exe = os.path.join(ROOT, "bin", "x64", "Release", "OmenSuperHub.exe")
-check("Release exe exists", os.path.exists(exe))
-rep = os.path.join(ROOT, "bin", "x64", "Release", "gui_selftest", "overlap_report.txt")
-check("GUI selftest zero overlaps", not os.path.exists(rep) or os.path.getsize(rep) == 0)
+for slider in ['_cpuPowerSlider', '_tppSlider', '_pl4Slider', '_rpmSlider']:
+    pages = pp + read(os.path.join('Gui', 'PageFans.cs'))
+    check(slider + " commits on release", slider + '.DragCompleted +=' in pages and slider + '.ValueChanged +=' not in pages)
 
 print("")
 if failures:

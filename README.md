@@ -21,7 +21,9 @@
 =
 本分支在原版 OmenSuperHub 的基础上新增了图形化控制中心：暗色主题、DPI 自适应、无边框窗口。原托盘菜单与全部原有功能保持不变，可以只用托盘菜单，也可以只用控制中心。
 
-入口：托盘右键菜单第一项「打开控制中心」，或以 `OmenSuperHub.exe --gui` 启动。窗口内 `Ctrl+1..7` 切换页面，`Esc` 关闭窗口（程序继续驻留托盘）。
+启动时默认打开控制中心。使用 `OmenSuperHub.exe --minimized` 可只启动托盘，再从右键菜单选择「打开控制中心」。
+
+窗口内按 `Ctrl+1` 至 `Ctrl+7` 切换页面，`Ctrl+F1` 至 `Ctrl+F6` 应用内置预设，`Ctrl+F7` 至 `Ctrl+F12` 应用自定义预设。`Esc` 先退出最大化，再关闭窗口，程序继续驻留托盘。
 
 * **概览**：CPU / GPU 温度、功率、频率指标卡与实时曲线，预设快捷切换，风扇转速，硬件信息
 
@@ -86,6 +88,16 @@ dotnet build OmenSuperHub.csproj -c Release -p:Platform=x64
 ```
 
 也可以直接用 Visual Studio 打开 `OmenSuperHub.sln`，选择 `Release|x64` 生成。`lib/System.Resources.Extensions.dll` 是 dotnet CLI 构建所需的引用，已随仓库提供。
+
+**离线验证**：还原项目依赖后，在源码目录使用 Python 3 和 .NET SDK 运行以下命令。测试使用模拟硬件和注册表，保留现有运行版。
+
+```powershell
+python -X utf8 verify.py                    # 编译 Release x64，运行静态检查和离线测试
+python -X utf8 verify.py --quick            # 只运行静态检查和离线测试，跳过主程序编译
+python -X utf8 verify.py --rebuild --compare # 完整重建，与本地 Git 提交 67ed6ef 对比 GUI 性能
+```
+
+输出目录为 `Bin/x64/Release/`。对比测试测量仪表盘状态刷新和滑块提交次数。`--gui-report` 仅检查已有的同版本七页自检报告。主程序的 `--gui-selftest` 会初始化真实硬件并恢复配置，需单独在实机测试环境中运行。
 
 同步上游更新
 =

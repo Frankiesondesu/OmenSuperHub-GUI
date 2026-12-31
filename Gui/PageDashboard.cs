@@ -20,8 +20,13 @@ namespace OmenSuperHub {
         private string[] _presetKeys;
         private DateTime _lastSample = DateTime.MinValue;
         private int _hwInfoLoaded;
-        private string[] _hwTexts;
+        private volatile string[] _hwTexts;
         private bool _hwApplied;
+        private (bool cpu, bool gpu, bool available, bool cpuReady, bool gpuReady, bool ready,
+                 float ct, float gt, float cp, float gp, float cf, float gf, int? cmax, int? gmax)? _metricsState;
+        private (int first, int second, int third, bool three, string mode, string table)? _fanState;
+        private string _displayedPreset;
+        private int _displayedNamesRevision = -1;
 
         public PageDashboard(MainForm host) : base(host) { }
 
@@ -59,7 +64,7 @@ namespace OmenSuperHub {
           _presetBtns = new ModernButton[_presetKeys.Length];
           for (int i = 0; i < _presetKeys.Length; i++) {
             string key = _presetKeys[i];
-            var btn = new ModernButton { Kind = ButtonKind.Secondary, BackColor = Theme.Card };
+            var btn = new ModernButton { Kind = ButtonKind.Secondary, BackColor = Theme.Card, Enabled = IsPresetAvailable(key) };
             btn.SetFontPx(12.5f, FontStyle.Bold);
             btn.Click += (s, e) => { GuiApplyPreset(key); };
             _presetBtns[i] = btn;
@@ -130,7 +135,7 @@ namespace OmenSuperHub {
         }
 
         private void LayoutPresetCard(int w, int h) {
-          int x = 18, pad = 18;
+          int x = 18;
           Control title = _presetCard.Controls["lblPresetTitle"];
           title.SetBounds(Theme.S(x), Theme.S(12), Theme.S(w - x * 2), Theme.S(20));
           _presetName.SetBounds(Theme.S(x), Theme.S(34), Theme.S(w - x * 2), Theme.S(36));
@@ -194,8 +199,36 @@ namespace OmenSuperHub {
             _hwApplied = true;
             for (int i = 0; i < 6 && i < _hwCols.Length; i++) _hwCols[i].Text = _hwTexts[i];
           }
+          // Skip formatting and control updates when the UI timer outruns the monitor.
+          var metrics = (monitorCPU, monitorGPU, hasNVIDIAGpu, cpuTempReady, gpuTempReady, tempReady,
+                         CPUTemp, GPUTemp, CPUPower, GPUPower, CPUFrequency, GPUFrequency, maxCPUTemp, maxGPUTemp);
+          if (_metricsState != metrics) {
+            _metricsState = metrics;
+            UpdateMetrics();
+          }
+          var speeds = fanSpeedNow;
+          int f0, f1, f2;
+          lock (speeds) { f0 = speeds[0] * 100; f1 = speeds[1] * 100; f2 = speeds.Count > 2 ? speeds[2] * 100 : 0; }
+          var fans = (f0, f1, f2, Is3FanNb, fanControl, fanTable);
+          if (_fanState != fans) {
+            _fanState = fans;
+            _fanValue.Text = Is3FanNb ? (f0 + " / " + f1 + " / " + f2 + " RPM") : (f0 + " / " + f1 + " RPM");
+            _fanMode.Text = BuildFanModeText();
+          }
+
+          // Chart time must advance even at a constant temperature.
+          DateTime now = DateTime.UtcNow;
+          if ((now - _lastSample).TotalMilliseconds >= 980) {
+            _lastSample = now;
+            _tempChart.Push(monitorCPU && cpuTempReady && tempReady ? CPUTemp : float.NaN,
+                            hasNVIDIAGpu && monitorGPU && gpuTempReady && tempReady ? GPUTemp : float.NaN);
+            _powerChart.Push(monitorCPU && cpuTempReady ? CPUPower : float.NaN,
+                             hasNVIDIAGpu && monitorGPU && gpuTempReady ? GPUPower : float.NaN);
+          }
+        }
+
+        private void UpdateMetrics() {
           // CPU 温度
-          bool cpuOk = monitorCPU && cpuTempReady && tempReady;
           if (monitorCPU && cpuTempReady) {
             float ct = CPUTemp;
             _metrics[0].Value = ct.ToString("0");
@@ -243,41 +276,23 @@ namespace OmenSuperHub {
             _metrics[3].Sub = Strings.StatusNoGpu;
           }
 
-          // 风扇转速
-          int f0, f1, f2;
-          lock (fanSpeedNow) { f0 = fanSpeedNow[0] * 100; f1 = fanSpeedNow[1] * 100; f2 = fanSpeedNow.Count > 2 ? fanSpeedNow[2] * 100 : 0; }
-          _fanValue.Text = Is3FanNb ? (f0 + " / " + f1 + " / " + f2 + " RPM") : (f0 + " / " + f1 + " RPM");
-          _fanMode.Text = BuildFanModeText();
+        }
 
-          // 预设卡片
-          string key = currentPreset;
-          _presetName.Text = GetPresetDisplayName(key);
-          _presetDesc.Text = GetPresetDescription(key);
+        public override void SyncFromState() {
+          bool namesChanged = _displayedNamesRevision != presetNamesRevision;
+          if (!namesChanged && _displayedPreset == currentPreset) return;
+          _displayedPreset = currentPreset;
+          _displayedNamesRevision = presetNamesRevision;
+          _presetName.Text = GetCurrentPresetDisplayName();
+          _presetDesc.Text = GetPresetDescription(currentPreset);
           for (int i = 0; i < _presetBtns.Length; i++) {
-            bool sel = _presetKeys[i] == key;
+            bool sel = _presetKeys[i] == currentPreset;
             if (_presetBtns[i].Selected != sel) {
               _presetBtns[i].Selected = sel;
               _presetBtns[i].Invalidate();
             }
-            string label = GetPresetDisplayName(_presetKeys[i]);
-            if (_presetBtns[i].Text != label) _presetBtns[i].Text = label;
+            if (namesChanged) _presetBtns[i].Text = GetPresetDisplayName(_presetKeys[i]);
           }
-
-          // 图表采样（每 1 秒一次）
-          DateTime now = DateTime.UtcNow;
-          if ((now - _lastSample).TotalMilliseconds >= 980) {
-            _lastSample = now;
-            float ct = cpuOk && !float.IsNaN(CPUTemp) ? CPUTemp : float.NaN;
-            float gt = (hasNVIDIAGpu && monitorGPU && gpuTempReady && tempReady) ? GPUTemp : float.NaN;
-            _tempChart.Push(ct, gt);
-            float cp = (monitorCPU && cpuTempReady) ? CPUPower : float.NaN;
-            float gp = (hasNVIDIAGpu && monitorGPU && gpuTempReady) ? GPUPower : float.NaN;
-            _powerChart.Push(cp, gp);
-          }
-        }
-
-        public override void SyncFromState() {
-          // 预设卡片内容在 RefreshData 中刷新
         }
 
         private string BuildFanModeText() {
